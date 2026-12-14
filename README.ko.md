@@ -30,6 +30,12 @@ GitHub 릴리스마다 세 아키텍처의 `.hpkg`도 올라가 있어서, R Ins
 
 설치한 뒤 Deskbar → Applications에서 **R InstallWizard**를 실행하십시오. Tracker에서 `.hpkg` 파일의 **Open with** 메뉴로도 열 수 있습니다.
 
+또는 명령 한 줄로 설치할 수도 있습니다. 아키텍처에 맞는 저장소를 알아서 고릅니다([설명](https://github.com/rainygirl/renkuos-rappmarket/blob/main/README.ko.md)):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rainygirl/renkuos-rappmarket/main/install.sh | sh -s -- rinstallwizard
+```
+
 ## 소스에서 빌드
 
 Haiku에서 `openssl3_devel`(32비트 시스템은 `openssl3_x86_devel`)을 설치한 뒤 빌드합니다.

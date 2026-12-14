@@ -30,6 +30,12 @@ Every release on GitHub also carries the three `.hpkg` files, so R InstallWizard
 
 Then start **R InstallWizard** from Deskbar → Applications. Tracker also offers it in **Open with** for `.hpkg` files.
 
+Or with one command, which picks the repository for the architecture by itself ([how it works](https://github.com/rainygirl/renkuos-rappmarket#install-with-one-command)):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rainygirl/renkuos-rappmarket/main/install.sh | sh -s -- rinstallwizard
+```
+
 ## Build from source
 
 On Haiku, with `openssl3_devel` installed (`openssl3_x86_devel` on a 32-bit system):

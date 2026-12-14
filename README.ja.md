@@ -30,6 +30,12 @@ GitHub の各リリースには 3 つのアーキテクチャの `.hpkg` も添�
 
 インストール後、Deskbar → Applications から **R InstallWizard** を起動してください。Tracker で `.hpkg` ファイルの **Open with** からも開けます。
 
+または 1 行のコマンドでも入れられます。アーキテクチャに合うリポジトリを自動で選びます ([説明](https://github.com/rainygirl/renkuos-rappmarket/blob/main/README.ja.md)):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rainygirl/renkuos-rappmarket/main/install.sh | sh -s -- rinstallwizard
+```
+
 ## ソースからビルド
 
 Haiku 上で `openssl3_devel` (32 ビットのシステムでは `openssl3_x86_devel`) をインストールしてからビルドします。
