@@ -49,7 +49,7 @@ arm64)
 	GEN="${ARM64_GENERATED:-/root/renku-arm64-work/generated.arm64}"
 	P="$GEN/objects/haiku/arm64/packaging/packages_build/minimum"
 	WORK="/tmp/riw-cross-$$"
-	( cd "$HERE" && tar cf - src ) \
+	( cd "$HERE" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - src ) \
 		| docker exec -i "$CONTAINER" sh -c "
 			set -e
 			mkdir -p $WORK/sysroot/boot/system $WORK/lib && cd $WORK && tar xf -
@@ -102,7 +102,7 @@ INC="-I\$X86DEV/headers -I\$W/ssl/develop/headers/x86"
 LIBS="-B\$S/develop/lib/x86/ -L\$S/develop/lib/x86 -L\$W/ssl/develop/lib/x86 -L\$W/ssl/lib/x86 -lbe -ltracker -lbnetapi -lnetwork -lssl -lcrypto -lstdc++ -lgcc_s"
 $BUILD
 SCRIPT
-	( cd "$STAGE" && tar cf - src build.sh ) \
+	( cd "$STAGE" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - src build.sh ) \
 		| docker exec -i "$CONTAINER" sh -c 'W=/tmp/riw-cross-$$; mkdir -p $W && cd $W && tar xf - && sh build.sh; rc=$?; rm -rf $W; exit $rc' \
 		| tar xf - -C "$OUT"
 	rm -rf "$STAGE"
@@ -114,7 +114,7 @@ x86_64)
 	X64_CONTAINER="${X64_CONTAINER:-haiku-chromium}"
 	X64_SYSROOT="${X64_SYSROOT:-/root/sysroot-x64}"
 	X64_CXX="${X64_CXX:-/root/gen-x64/cross-tools-x86_64/bin/x86_64-unknown-haiku-g++}"
-	( cd "$HERE" && tar cf - src ) \
+	( cd "$HERE" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - src ) \
 		| docker exec -i "$X64_CONTAINER" sh -c "
 			set -e
 			W=/tmp/riw-cross-\$\$; mkdir -p \$W && cd \$W && tar xf -
@@ -130,7 +130,7 @@ x86_64)
 		| tar xf - -C "$OUT"
 	CONTAINER="${ARM64_CONTAINER:-haiku-builder}"
 	GEN="${ARM64_GENERATED:-/root/renku-arm64-work/generated.arm64}"
-	( cd "$HERE" && tar cf - src/app.rdef -C "$OUT" RInstallWizard ) \
+	( cd "$HERE" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - src/app.rdef -C "$OUT" RInstallWizard ) \
 		| docker exec -i "$CONTAINER" sh -c "
 			set -e
 			W=/tmp/riw-res-\$\$; mkdir -p \$W && cd \$W && tar xf -

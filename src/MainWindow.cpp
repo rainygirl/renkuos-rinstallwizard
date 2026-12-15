@@ -3,6 +3,7 @@
 
 #include "Common.h"
 #include "DropZone.h"
+#include "FontMeasure.h"
 #include "Jobs.h"
 #include "MakePackageWindow.h"
 
@@ -14,17 +15,102 @@
 #include <Node.h>
 #include <NodeInfo.h>
 #include <Path.h>
+#include <ScrollBar.h>
 #include <ScrollView.h>
 #include <StatusBar.h>
 #include <StringView.h>
 #include <TextControl.h>
 #include <TextView.h>
 
+#include <math.h>
 #include <string.h>
 #include <strings.h>
 
 #include <string>
 #include <vector>
+
+// The log: keeps the lines it was given and wraps them itself (TextWrap.h),
+// so a wrapped line keeps its indent and a URL breaks after a '/'; wraps
+// them again when its width changes, and stays scrolled to the end.
+class LogView : public BTextView {
+public:
+	LogView(const char* name)
+		:
+		BTextView(name),
+		fWrapWidth(0)
+	{
+		MakeEditable(false);
+		SetStylable(false);
+		SetWordWrap(true);
+	}
+
+	void AddLine(const char* text)
+	{
+		fLines.push_back(text);
+		int32 end = TextLength();
+		Select(end, end);
+		if (end > 0)
+			Insert("\n");
+		Insert(_Wrapped(fLines.back()).c_str());
+		ScrollToEnd();
+	}
+
+	void ScrollToEnd()
+	{
+		int32 end = TextLength();
+		Select(end, end);
+		ScrollToSelection();
+		BScrollBar* bar = ScrollBar(B_VERTICAL);
+		if (bar != NULL) {
+			float min, max;
+			bar->GetRange(&min, &max);
+			bar->SetValue(max);
+		}
+	}
+
+	void FrameResized(float width, float height) override
+	{
+		BTextView::FrameResized(width, height);
+		// Any relayout (the progress bar coming and going, a dialog
+		// opening) would otherwise leave the view scrolled to the top.
+		if (_WrapWidth() != fWrapWidth)
+			_Rewrap();
+		ScrollToEnd();
+	}
+
+private:
+	float _WrapWidth()
+	{
+		// A few pixels short of the edge: FontMeasure leaves out kerning.
+		return floorf(TextRect().Width()) - 4;
+	}
+
+	std::string _Wrapped(const std::string& line)
+	{
+		fWrapWidth = _WrapWidth();
+		if (fWrapWidth < 40)
+			return line;	// not laid out yet; FrameResized wraps it
+		BFont font;
+		GetFont(&font);
+		return textwrap::WrapText(line, fWrapWidth, FontMeasure(font));
+	}
+
+	void _Rewrap()
+	{
+		std::string text;
+		for (size_t i = 0; i < fLines.size(); i++) {
+			if (i > 0)
+				text += "\n";
+			text += _Wrapped(fLines[i]);
+		}
+		fWrapWidth = _WrapWidth();
+		SetText(text.c_str());
+	}
+
+	std::vector<std::string> fLines;
+	float fWrapWidth;
+};
+
 
 namespace {
 
@@ -78,10 +164,7 @@ MainWindow::MainWindow()
 	fProgress->SetBarHeight(12);
 	fProgress->Hide();
 
-	fLogView = new BTextView("log");
-	fLogView->MakeEditable(false);
-	fLogView->SetStylable(false);
-	fLogView->SetWordWrap(true);
+	fLogView = new LogView("log");
 	BScrollView* logScroll = new BScrollView("log scroll", fLogView, 0, false,
 		true);
 	logScroll->SetExplicitMinSize(BSize(B_SIZE_UNSET, 90));
@@ -314,24 +397,14 @@ MainWindow::_SetBusy(bool busy)
 void
 MainWindow::_Log(const char* text)
 {
-	// BTextView scrolls to its selection after every insert; with the caret
-	// left at offset 0 that is the top. Inserting at a caret kept at the end
-	// makes it follow the log instead.
-	int32 end = fLogView->TextLength();
-	fLogView->Select(end, end);
-	if (end > 0)
-		fLogView->Insert("\n");
-	fLogView->Insert(text);
-	_ScrollLogToEnd();
+	fLogView->AddLine(text);
 }
 
 
 void
 MainWindow::_ScrollLogToEnd()
 {
-	int32 end = fLogView->TextLength();
-	fLogView->Select(end, end);
-	fLogView->ScrollToSelection();
+	fLogView->ScrollToEnd();
 }
 
 
@@ -339,6 +412,6 @@ void
 MainWindow::WindowActivated(bool active)
 {
 	BWindow::WindowActivated(active);
-	if (active)
-		_ScrollLogToEnd();
+	// Also when a dialog takes the focus: the log stays at its end behind it.
+	_ScrollLogToEnd();
 }

@@ -3,6 +3,7 @@
 
 #include "Common.h"
 #include "Crypto.h"
+#include "FontMeasure.h"
 #include "GitHub.h"
 #include "HttpClient.h"
 #include "Safety.h"
@@ -13,6 +14,8 @@
 #include <OS.h>
 #include <Path.h>
 #include <Directory.h>
+#include <Screen.h>
+#include <TextView.h>
 
 #include <stdio.h>
 #include <unistd.h>
@@ -61,12 +64,39 @@ private:
 };
 
 
+// A BAlert whose text is wrapped here (TextWrap.h), not by its text view:
+// wide enough for the longest word (a URL, a path, a SHA-256) up to 60% of
+// the screen, so those stay on one line, and a URL that still does not fit
+// breaks after a '/' instead of in the middle of a name.
+BAlert*
+MakeAlert(const std::string& text, const char* button0, const char* button1,
+	const char* button2, button_spacing spacing, alert_type type)
+{
+	FontMeasure measure(*be_plain_font);
+	float usual = 300.0f * be_plain_font->Size() / 12.0f;
+	float limit = BScreen(B_MAIN_SCREEN_ID).Frame().Width() * 0.6f;
+	float width = textwrap::WidestWord(text, measure) + measure("  ");
+	if (width < usual)
+		width = usual;
+	if (width > limit)
+		width = limit;
+	std::string wrapped = textwrap::WrapText(text, width, measure);
+	BAlert* alert = new BAlert(APP_NAME, wrapped.c_str(), button0, button1,
+		button2, B_WIDTH_AS_USUAL, spacing, type);
+	// Room for the wrapped lines and some: the text view must not wrap them
+	// again (kerning, insets).
+	alert->TextView()->SetExplicitMinSize(
+		BSize(width + measure("MMM"), B_SIZE_UNSET));
+	return alert;
+}
+
+
 int32
 Ask(const std::string& text, const char* button0, const char* button1,
 	const char* button2 = NULL, alert_type type = B_IDEA_ALERT)
 {
-	BAlert* alert = new BAlert(APP_NAME, text.c_str(), button0, button1,
-		button2, B_WIDTH_AS_USUAL, B_OFFSET_SPACING, type);
+	BAlert* alert = MakeAlert(text, button0, button1, button2,
+		B_OFFSET_SPACING, type);
 	alert->SetShortcut(0, B_ESCAPE);
 	return alert->Go();
 }
@@ -75,8 +105,7 @@ Ask(const std::string& text, const char* button0, const char* button1,
 void
 Tell(const std::string& text, alert_type type = B_INFO_ALERT)
 {
-	BAlert* alert = new BAlert(APP_NAME, text.c_str(), T("OK"), NULL, NULL,
-		B_WIDTH_AS_USUAL, type);
+	BAlert* alert = MakeAlert(text, T("OK"), NULL, NULL, B_EVEN_SPACING, type);
 	alert->Go();
 }
 

@@ -43,4 +43,8 @@ echo "$PKG" > "$W/files/package-path"
 echo "repository $BASE, package $PKG"
 
 "$W/safety_test" "$HERE/tests/fixtures" "$W/files"
+
+c++ -std=c++17 -Wall -Wextra -iquote "$HERE/src" -o "$W/wrap_test" \
+	"$HERE/tests/wrap_test.cpp"
+"$W/wrap_test"
 python3 -I "$HERE/tests/check-strings.py"

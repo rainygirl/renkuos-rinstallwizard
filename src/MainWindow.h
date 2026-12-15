@@ -8,6 +8,7 @@ class BStatusBar;
 class BTextControl;
 class BTextView;
 class DropZone;
+class LogView;
 
 class MainWindow : public BWindow {
 public:
@@ -32,7 +33,7 @@ private:
 	BTextControl* fUrlControl;
 	BButton* fInstallButton;
 	BStatusBar* fProgress;
-	BTextView* fLogView;
+	LogView* fLogView;
 	bool fBusy;
 };
 
