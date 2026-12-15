@@ -328,6 +328,176 @@ const Translation kTranslations[] = {
 		"%1 に書き込めません。ディスクがいっぱいではありませんか?" },
 	{ "Too many redirects.", "Troppi reindirizzamenti.",
 		"리디렉션이 너무 많습니다.", "リダイレクトが多すぎます。" },
+	{ "%1 sent the download to an unencrypted (http) address, so it was "
+		"not fetched.",
+		"%1 ha rimandato il download a un indirizzo non cifrato (http), "
+		"quindi non è stato scaricato.",
+		"%1이(가) 다운로드를 암호화되지 않은(http) 주소로 보내서 받지 "
+		"않았습니다.",
+		"%1 がダウンロードを暗号化されていない (http) アドレスに転送したため、"
+		"取得しませんでした。" },
+	{ "Only https:// addresses are accepted: over plain http a download can "
+		"be changed on the way.",
+		"Sono accettati solo indirizzi https://: con il semplice http un "
+		"download può essere modificato lungo il percorso.",
+		"https:// 주소만 받습니다. 일반 http로는 다운로드가 도중에 바뀔 수 "
+		"있습니다.",
+		"https:// のアドレスだけを受け付けます。通常の http では、"
+		"ダウンロードが途中で書き換えられるおそれがあります。" },
+
+	// Where a package comes from, and whether anything vouches for it
+	{ "Vendor: %1", "Fornitore: %1", "배포자: %1", "提供元: %1" },
+	{ "Requires: %1", "Richiede: %1", "필요한 패키지: %1", "必要なもの: %1" },
+	{ "From: %1", "Da: %1", "출처: %1", "入手元: %1" },
+	{ "Made on this computer just now.",
+		"Creato poco fa su questo computer.",
+		"방금 이 컴퓨터에서 만들었습니다.",
+		"このコンピューターで今作成したものです。" },
+	{ "Checking the signed repository ...",
+		"Verifica del repository firmato ...",
+		"서명된 저장소를 확인하는 중입니다 ...",
+		"署名付きリポジトリを確認しています ..." },
+	{ "Matches the signed repository (%1).",
+		"Corrisponde al repository firmato (%1).",
+		"서명된 저장소(%1)의 파일과 일치합니다.",
+		"署名付きリポジトリ (%1) のファイルと一致します。" },
+	{ "(Signed with the backup key.)",
+		"(Firmato con la chiave di riserva.)",
+		"(예비 키로 서명되었습니다.)",
+		"(予備の鍵で署名されています。)" },
+	{ "Its signature does not check out.",
+		"La sua firma non è valida.",
+		"서명이 맞지 않습니다.",
+		"署名が正しくありません。" },
+	{ "Could not check the signed repository: %1",
+		"Impossibile verificare il repository firmato: %1",
+		"서명된 저장소를 확인할 수 없었습니다: %1",
+		"署名付きリポジトリを確認できませんでした: %1" },
+	{ "Checksum file: %1", "File di checksum: %1", "체크섬 파일: %1",
+		"チェックサムファイル: %1" },
+	{ "Could not download %1.", "Impossibile scaricare %1.",
+		"%1을(를) 내려받을 수 없었습니다.",
+		"%1 をダウンロードできませんでした。" },
+	{ "Matches the checksum published with the release (%1).",
+		"Corrisponde al checksum pubblicato con la release (%1).",
+		"릴리스에 함께 게시된 체크섬(%1)과 일치합니다.",
+		"リリースと一緒に公開されたチェックサム (%1) と一致します。" },
+	{ "%1 does not match the checksum its release publishes, so it was not "
+		"installed: it may have been changed or damaged on the way.\n\n"
+		"The release says: %2\nThe download is: %3",
+		"%1 non corrisponde al checksum pubblicato dalla sua release, quindi "
+		"non è stato installato: potrebbe essere stato modificato o "
+		"danneggiato lungo il percorso.\n\nLa release indica: %2\n"
+		"Il download è: %3",
+		"%1이(가) 릴리스에 게시된 체크섬과 맞지 않아 설치하지 않았습니다. "
+		"도중에 바뀌었거나 손상되었을 수 있습니다.\n\n릴리스의 값: %2\n"
+		"내려받은 파일: %3",
+		"%1 はリリースが公開しているチェックサムと一致しないため、"
+		"インストールしませんでした。途中で書き換えられたか、"
+		"壊れた可能性があります。\n\nリリースの値: %2\n"
+		"ダウンロードしたファイル: %3" },
+	{ "Not from a signed source.", "Non proviene da una fonte firmata.",
+		"서명된 출처에서 온 파일이 아닙니다.",
+		"署名された入手元のものではありません。" },
+	{ "%1 has no checksum for this file.",
+		"%1 non ha un checksum per questo file.",
+		"%1에 이 파일의 체크섬이 없습니다.",
+		"%1 にはこのファイルのチェックサムがありません。" },
+	{ "Not from a signed source", "Non proviene da una fonte firmata",
+		"서명된 출처가 아닙니다", "署名された入手元ではありません" },
+	{ "Neither the signed repository at pkgman.rainygirl.com nor a checksum "
+		"published with it vouches for this file. Install it only if you "
+		"trust where it came from.",
+		"Né il repository firmato su pkgman.rainygirl.com né un checksum "
+		"pubblicato insieme garantiscono per questo file. Installalo solo se "
+		"ti fidi della sua provenienza.",
+		"pkgman.rainygirl.com의 서명된 저장소도, 함께 게시된 체크섬도 이 "
+		"파일을 보증하지 않습니다. 출처를 신뢰할 때에만 설치하십시오.",
+		"pkgman.rainygirl.com の署名付きリポジトリも、一緒に公開された"
+		"チェックサムも、このファイルを保証していません。入手元を信頼できる"
+		"場合にだけインストールしてください。" },
+	{ "Install anyway", "Installa comunque", "그래도 설치", "それでもインストール" },
+	{ "Installing a package from an unsigned source, as confirmed.",
+		"Installazione di un pacchetto da una fonte non firmata, come "
+		"confermato.",
+		"확인을 받았으므로 서명되지 않은 출처의 패키지를 설치합니다.",
+		"確認を受けたので、署名されていない入手元のパッケージを"
+		"インストールします。" },
+
+	// What is installed, and pkgman's plan
+	{ "only for you", "solo per te", "나만 사용", "自分だけ" },
+	{ "for everyone", "per tutti", "모든 사용자", "全員" },
+	{ "A newer version of %1 is already installed (%2), so this one (%3) "
+		"was not installed. Nothing was changed.",
+		"Una versione più recente di %1 è già installata (%2), quindi questa "
+		"(%3) non è stata installata. Non è stato modificato nulla.",
+		"%1의 더 새로운 버전(%2)이 이미 설치되어 있어 이 버전(%3)은 설치하지 "
+		"않았습니다. 아무것도 변경하지 않았습니다.",
+		"%1 のより新しいバージョン (%2) がすでにインストールされているため、"
+		"このバージョン (%3) はインストールしませんでした。何も変更して"
+		"いません。" },
+	{ "It is already installed.\n\nAdd an icon to the Desktop as well?\n\n%1",
+		"È già installato.\n\nAggiungere anche un'icona sulla Scrivania?\n\n%1",
+		"이미 설치되어 있습니다.\n\n데스크톱에 아이콘도 추가하시겠습니까?\n\n%1",
+		"すでにインストールされています。\n\nデスクトップにもアイコンを"
+		"追加しますか?\n\n%1" },
+	{ "Checking what pkgman would change ...",
+		"Verifica delle modifiche che pkgman farebbe ...",
+		"pkgman이 바꿀 내용을 확인하는 중입니다 ...",
+		"pkgman が行う変更を確認しています ..." },
+	{ "pkgman has nothing to do: it is already installed.",
+		"pkgman non ha nulla da fare: è già installato.",
+		"pkgman이 할 일이 없습니다. 이미 설치되어 있습니다.",
+		"pkgman がすることはありません。すでにインストールされています。" },
+	{ "R InstallWizard stopped this. Besides the package, pkgman would also "
+		"make these changes, which can leave the system unable to start:\n\n"
+		"%1\n\nNothing was changed.",
+		"R InstallWizard ha fermato l'operazione. Oltre al pacchetto, pkgman "
+		"farebbe anche queste modifiche, che possono impedire l'avvio del "
+		"sistema:\n\n%1\n\nNon è stato modificato nulla.",
+		"R InstallWizard가 작업을 중단했습니다. 이 패키지 외에도 pkgman이 다음 "
+		"변경을 하게 되며, 이는 시스템이 시작되지 않게 만들 수 있습니다:\n\n"
+		"%1\n\n아무것도 변경하지 않았습니다.",
+		"R InstallWizard は処理を中止しました。このパッケージ以外に pkgman が"
+		"次の変更も行うため、システムが起動しなくなるおそれがあります:\n\n"
+		"%1\n\n何も変更していません。" },
+	{ "pkgman would replace a newer installed version with this older one:"
+		"\n\n%1\n\nNothing was changed.",
+		"pkgman sostituirebbe una versione installata più recente con questa "
+		"più vecchia:\n\n%1\n\nNon è stato modificato nulla.",
+		"pkgman이 설치된 더 새로운 버전을 이 오래된 버전으로 바꾸게 됩니다:"
+		"\n\n%1\n\n아무것도 변경하지 않았습니다.",
+		"pkgman がインストール済みの新しいバージョンをこの古いバージョンで"
+		"置き換えることになります:\n\n%1\n\n何も変更していません。" },
+	{ "This package needs something that is not installed and that no "
+		"repository offers:\n\n%1\n\nNothing was changed.",
+		"Questo pacchetto richiede qualcosa che non è installato e che nessun "
+		"repository offre:\n\n%1\n\nNon è stato modificato nulla.",
+		"이 패키지에 필요한 것 중 설치되어 있지 않고 어느 저장소에도 없는 것이 "
+		"있습니다:\n\n%1\n\n아무것도 변경하지 않았습니다.",
+		"このパッケージには、インストールされておらず、どのリポジトリにも"
+		"ないものが必要です:\n\n%1\n\n何も変更していません。" },
+	{ "pkgman found problems with this package:\n\n%1\n\nNothing was changed.",
+		"pkgman ha trovato problemi con questo pacchetto:\n\n%1\n\n"
+		"Non è stato modificato nulla.",
+		"pkgman이 이 패키지에서 문제를 발견했습니다:\n\n%1\n\n아무것도 "
+		"변경하지 않았습니다.",
+		"pkgman がこのパッケージに問題を見つけました:\n\n%1\n\n何も変更して"
+		"いません。" },
+	{ "pkgman crashed before it could work out the changes, so nothing was "
+		"changed:\n\n%1",
+		"pkgman si è interrotto in modo anomalo prima di calcolare le "
+		"modifiche, quindi non è stato modificato nulla:\n\n%1",
+		"pkgman이 변경 내용을 계산하기 전에 비정상 종료되어 아무것도 변경하지 "
+		"않았습니다:\n\n%1",
+		"pkgman が変更内容を決める前に異常終了したため、何も変更して"
+		"いません:\n\n%1" },
+	{ "pkgman could not work out the changes, so nothing was changed:\n\n%1",
+		"pkgman non è riuscito a calcolare le modifiche, quindi non è stato "
+		"modificato nulla:\n\n%1",
+		"pkgman이 변경 내용을 계산하지 못해 아무것도 변경하지 않았습니다:\n\n%1",
+		"pkgman が変更内容を決められなかったため、何も変更していません:"
+		"\n\n%1" },
 };
 
 

@@ -259,7 +259,7 @@ Get(const std::string& startUrl, const std::vector<std::string>& headers,
 
 		std::string request = "GET " + url.path + " HTTP/1.1\r\n"
 			"Host: " + url.host + "\r\n"
-			"User-Agent: RInstallWizard/1.0 (Haiku)\r\n"
+			"User-Agent: RInstallWizard/1.1 (Haiku)\r\n"
 			"Accept-Encoding: identity\r\n"
 			"Connection: close\r\n";
 		for (size_t i = 0; i < headers.size(); i++)
@@ -288,7 +288,15 @@ Get(const std::string& startUrl, const std::vector<std::string>& headers,
 				error = TF("%1 did not answer properly.", url.host);
 				return false;
 			}
-			current = Resolve(current, location);
+			std::string next = Resolve(current, location);
+			// Once encrypted, stay encrypted: a redirect to plain http would
+			// let anyone on the way change what comes back.
+			if (url.tls && strncmp(next.c_str(), "https://", 8) != 0) {
+				error = TF("%1 sent the download to an unencrypted (http) "
+					"address, so it was not fetched.", url.host);
+				return false;
+			}
+			current = next;
 			continue;
 		}
 

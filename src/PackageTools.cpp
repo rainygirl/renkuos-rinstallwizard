@@ -1,4 +1,5 @@
 #include "PackageTools.h"
+#include "Safety.h"
 #include "Strings.h"
 
 #include <Directory.h>
@@ -379,34 +380,21 @@ ReadPackageInfo(const std::string& path, PackageInfo& info, std::string& error)
 		error = TF("%1 is not a package Haiku can read.", BaseName(path));
 		return false;
 	}
-	// "\tname: foo" and so on; the first of each wins (dependencies repeat
-	// some of the keys further down).
-	size_t pos = 0;
-	while (pos < out.size()) {
-		size_t end = out.find('\n', pos);
-		if (end == std::string::npos)
-			end = out.size();
-		std::string line = Trim(out.substr(pos, end - pos));
-		pos = end + 1;
-		size_t colon = line.find(':');
-		if (colon == std::string::npos)
-			continue;
-		std::string key = line.substr(0, colon);
-		std::string value = Trim(line.substr(colon + 1));
-		if (key == "name" && info.name.empty())
-			info.name = value;
-		else if (key == "version" && info.version.empty())
-			info.version = value;
-		else if (key == "summary" && info.summary.empty())
-			info.summary = value;
-		else if (key == "architecture" && info.architecture.empty())
-			info.architecture = value;
-	}
+	PackageAttributes attributes;
+	ParsePackageAttributes(out, attributes);
+	info.name = attributes.name;
+	info.version = attributes.version;
+	info.summary = attributes.summary;
+	info.architecture = attributes.architecture;
+	info.vendor = attributes.vendor;
+	info.packager = attributes.packager;
+	info.requirements = attributes.requirements;
 	if (info.name.empty()) {
 		error = TF("%1 has no package name.", BaseName(path));
 		return false;
 	}
 
+	size_t pos;
 	out.clear();
 	if (RunCommand("package list -p " + ShellQuote(path), &out) == 0) {
 		pos = 0;
@@ -459,12 +447,66 @@ InstallRoot(InstallTarget target)
 }
 
 
-bool
-IsInstalled(const PackageInfo& info, InstallTarget target)
+std::string
+InstalledVersion(const std::string& name, InstallTarget target)
 {
-	std::string active = InstallRoot(target) + "/packages/" + BaseName(info.path);
-	struct stat st;
-	return stat(active.c_str(), &st) == 0;
+	// packagefs lists every active package of a location as a
+	// "name-version" entry in package-links. A location without any
+	// (an empty home) has no package-links; its packages/ folder then holds
+	// nothing either, but the file names there are the fallback.
+	std::string root = InstallRoot(target);
+	std::vector<std::string> entries;
+	DIR* dir = opendir((root + "/package-links").c_str());
+	if (dir != NULL) {
+		while (dirent* entry = readdir(dir))
+			entries.push_back(entry->d_name);
+		closedir(dir);
+		return FindInstalledVersion(entries, name);
+	}
+	dir = opendir((root + "/packages").c_str());
+	if (dir == NULL)
+		return std::string();
+	while (dirent* entry = readdir(dir)) {
+		// name-version-arch.hpkg -> name-version
+		std::string file = entry->d_name;
+		size_t dot = file.rfind(".hpkg");
+		size_t dash = file.rfind('-', dot);
+		if (dot != std::string::npos && dash != std::string::npos)
+			entries.push_back(file.substr(0, dash));
+	}
+	closedir(dir);
+	return FindInstalledVersion(entries, name);
+}
+
+
+namespace {
+
+std::string
+PkgmanInstallArguments(const std::vector<std::string>& paths,
+	InstallTarget target)
+{
+	std::string arguments;
+	if (target == kInstallHome)
+		arguments += " -H";
+	for (size_t i = 0; i < paths.size(); i++)
+		arguments += " " + ShellQuote(paths[i]);
+	return arguments;
+}
+
+} // namespace
+
+
+std::string
+PlanInstall(const std::vector<std::string>& paths, InstallTarget target,
+	const LogFunc& log, int& exitStatus)
+{
+	std::string command = "echo n | pkgman install"
+		+ PkgmanInstallArguments(paths, target);
+	if (log)
+		log("$ " + command);
+	std::string out;
+	exitStatus = RunCommand(command, &out);
+	return out;
 }
 
 
@@ -472,21 +514,24 @@ bool
 InstallPackages(const std::vector<std::string>& paths, InstallTarget target,
 	const LogFunc& log, std::string& error)
 {
-	std::string command = "pkgman install -y";
-	if (target == kInstallHome)
-		command += " -H";
-	for (size_t i = 0; i < paths.size(); i++)
-		command += " " + ShellQuote(paths[i]);
+	std::string command = "pkgman install -y"
+		+ PkgmanInstallArguments(paths, target);
 	if (log)
 		log("$ " + command);
 	std::string out;
-	int status = RunCommand(command, &out, log);
+	int status = RunCommand(command + " < /dev/null", &out, log);
 	if (status != 0) {
 		// pkgman's last words are its reason.
 		std::string reason = Trim(out);
 		size_t cut = reason.rfind('\n');
 		if (cut != std::string::npos)
 			reason = reason.substr(cut + 1);
+		if (status >= 128) {
+			char signal[48];
+			snprintf(signal, sizeof(signal), "signal %d%s", status - 128,
+				status - 128 == 6 ? " (Abort)" : "");
+			reason += reason.empty() ? signal : std::string(" -- ") + signal;
+		}
 		error = TF("pkgman could not install it: %1", reason);
 		return false;
 	}

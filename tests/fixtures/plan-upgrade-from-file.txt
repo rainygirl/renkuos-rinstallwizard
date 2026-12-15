@@ -1,0 +1,6 @@
+  100% repochecksum-1 [64 바이트]
+HaikuPorts의 체크섬 검증 중...done.
+The following changes will be made:
+  in system:
+    upgrade package msvdx_firmware-0.30-1 to 0.30-99 from local file
+Continue? [yes/no] (yes) : 

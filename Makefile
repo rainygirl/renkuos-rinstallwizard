@@ -7,6 +7,7 @@ APP_MIME_SIG = application/x-vnd.rainygirl-RInstallWizard
 
 SRCS = \
 	src/App.cpp \
+	src/Crypto.cpp \
 	src/DropZone.cpp \
 	src/GitHub.cpp \
 	src/HttpClient.cpp \
@@ -15,6 +16,7 @@ SRCS = \
 	src/MainWindow.cpp \
 	src/MakePackageWindow.cpp \
 	src/PackageTools.cpp \
+	src/Safety.cpp \
 	src/Settings.cpp \
 	src/Strings.cpp
 
@@ -22,7 +24,8 @@ RDEFS = src/app.rdef
 RSRCS =
 
 # be: interface kit; tracker: BFilePanel; bnetapi: BSocket/BNetworkAddress;
-# network: the resolver; ssl/crypto: https (openssl3_devel).
+# network: the resolver; ssl/crypto: https, SHA-256 and the signature check
+# (openssl3_devel).
 LIBS = be tracker bnetapi network ssl crypto stdc++
 LIBPATHS =
 SYSTEM_INCLUDE_PATHS =

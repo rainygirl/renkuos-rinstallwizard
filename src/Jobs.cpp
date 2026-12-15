@@ -2,8 +2,10 @@
 #include "Strings.h"
 
 #include "Common.h"
+#include "Crypto.h"
 #include "GitHub.h"
 #include "HttpClient.h"
+#include "Safety.h"
 
 #include <Alert.h>
 #include <FindDirectory.h>
@@ -15,6 +17,7 @@
 #include <stdio.h>
 #include <unistd.h>
 
+#include <map>
 #include <set>
 #include <thread>
 
@@ -86,83 +89,432 @@ BaseName(const std::string& path)
 }
 
 
-std::string
-DescribePackages(const std::vector<PackageInfo>& infos)
+// A package file to install and where it came from.
+struct Candidate {
+	std::string path;
+	// The https address it was downloaded from; empty for a file on disk.
+	std::string source;
+	// The release's checksum file and the SHA-256 it gives for this file
+	// (empty when the release publishes none, or none for this file).
+	std::string checksumName;
+	std::string expectedSha256;
+	// Made on this computer a moment ago (the make-package window).
+	bool madeHere = false;
+};
+
+
+enum Trust {
+	kTrustSignedRepository,
+	kTrustReleaseChecksum,
+	kTrustMadeHere,
+	kTrustNone
+};
+
+
+struct CheckedPackage {
+	PackageInfo info;
+	Candidate candidate;
+	std::string sha256;
+	Trust trust = kTrustNone;
+	// Why it is (or is not) trusted, one line.
+	std::string verdict;
+	// Already installed in this version: where.
+	bool installed = false;
+	InstallTarget installedIn = kInstallSystem;
+};
+
+
+// The signed SHA256SUMS of one pkgman.rainygirl.com repository.
+struct SignedList {
+	bool ok = false;
+	safeops::SignedSums sums;
+	int key = -1;				// 0 the signing key, 1 the backup
+	std::string problem;		// why it could not be had
+};
+
+
+SignedList
+FetchSignedList(const std::string& repository)
 {
+	SignedList list;
+	std::string base = SignedRepositoryUrl(repository);
+	std::string texts[2];
+	const char* names[2] = { "/SHA256SUMS", "/SHA256SUMS.sig" };
+	for (int i = 0; i < 2; i++) {
+		int status = 0;
+		std::string error;
+		if (!Http::GetString(base + names[i], std::vector<std::string>(),
+				texts[i], status, error)) {
+			list.problem = error;
+			return list;
+		}
+		if (status != 200) {
+			char code[16];
+			snprintf(code, sizeof(code), "%d", status);
+			list.problem = TF("The server answered %1.", code);
+			return list;
+		}
+	}
+	list.key = VerifySignedList(texts[0], texts[1]);
+	if (list.key < 0) {
+		list.problem = T("Its signature does not check out.");
+		return list;
+	}
+	list.ok = safeops::ParseSha256Sums(texts[0], &list.sums);
+	if (!list.ok)
+		list.problem = T("Its signature does not check out.");
+	return list;
+}
+
+
+const char*
+LocationName(InstallTarget target)
+{
+	return target == kInstallHome ? T("only for you") : T("for everyone");
+}
+
+
+std::string
+JoinRequirements(const std::vector<std::string>& requirements)
+{
+	static const size_t kMaxShown = 8;
 	std::string text;
-	for (size_t i = 0; i < infos.size(); i++) {
-		text += infos[i].name + " " + infos[i].version;
-		if (!infos[i].summary.empty())
-			text += "\n" + infos[i].summary;
-		text += "\n";
+	for (size_t i = 0; i < requirements.size() && i < kMaxShown; i++)
+		text += (i > 0 ? ", " : "") + requirements[i];
+	if (requirements.size() > kMaxShown) {
+		char more[32];
+		snprintf(more, sizeof(more), " (+%d)", (int)(requirements.size() - kMaxShown));
+		text += more;
 	}
 	return text;
 }
 
 
-// Installs, then offers Desktop icons. ask: let the user pick system or home
-// (otherwise `target` is used).
+// What the confirmation shows of one package.
+std::string
+DescribePackage(const CheckedPackage& package)
+{
+	const PackageInfo& info = package.info;
+	std::string text = info.name + " " + info.version;
+	if (!info.summary.empty())
+		text += "\n" + info.summary;
+	text += "\n" + TF("Architecture: %1", info.architecture.empty()
+		? std::string("?") : info.architecture);
+	text += "\n" + TF("Vendor: %1", info.vendor.empty()
+		? (info.packager.empty() ? std::string("?") : info.packager)
+		: info.vendor);
+	if (!info.requirements.empty())
+		text += "\n" + TF("Requires: %1", JoinRequirements(info.requirements));
+	text += "\n" + TF("From: %1", package.candidate.source.empty()
+		? package.candidate.path : package.candidate.source);
+	text += "\nSHA-256: " + package.sha256;
+	text += "\n" + package.verdict + "\n";
+	return text;
+}
+
+
+void
+LogDetails(const Reporter& reporter, const CheckedPackage& package)
+{
+	std::string text = DescribePackage(package);
+	size_t pos = 0;
+	while (pos < text.size()) {
+		size_t end = text.find('\n', pos);
+		if (end == std::string::npos)
+			end = text.size();
+		if (end > pos)
+			reporter.Log((pos == 0 ? "" : "  ") + text.substr(pos, end - pos));
+		pos = end + 1;
+	}
+}
+
+
+// Reads, checks and describes one package. False (after telling the user)
+// when it cannot or must not be installed.
 bool
-InstallFlow(const Reporter& reporter, const std::vector<std::string>& paths,
+CheckPackage(const Reporter& reporter, const Candidate& candidate,
+	std::map<std::string, SignedList>& lists, CheckedPackage& package)
+{
+	package = CheckedPackage();
+	package.candidate = candidate;
+	std::string error;
+	if (!ReadPackageInfo(candidate.path, package.info, error)) {
+		reporter.Log(error);
+		Tell(error, B_STOP_ALERT);
+		return false;
+	}
+	const PackageInfo& info = package.info;
+	std::string problem = ArchitectureProblem(info.architecture);
+	if (!problem.empty()) {
+		reporter.Log(info.name + ": " + problem);
+		Tell(TF("%1 cannot be installed here.\n\n%2", info.name, problem),
+			B_STOP_ALERT);
+		return false;
+	}
+	package.sha256 = Sha256OfFile(candidate.path);
+	if (package.sha256.empty()) {
+		error = TF("%1 is not a package Haiku can read.",
+			BaseName(candidate.path));
+		reporter.Log(error);
+		Tell(error, B_STOP_ALERT);
+		return false;
+	}
+
+	if (candidate.madeHere) {
+		package.trust = kTrustMadeHere;
+		package.verdict = T("Made on this computer just now.");
+		LogDetails(reporter, package);
+		return true;
+	}
+
+	// pkgman.rainygirl.com's signed list first: it vouches for the file
+	// whoever handed it over.
+	PackageAttributes attributes;
+	attributes.name = info.name;
+	attributes.version = info.version;
+	attributes.architecture = info.architecture;
+	std::string repository = SignedRepositoryFor(info.architecture,
+		PrimaryArchitecture());
+	if (lists.find(repository) == lists.end()) {
+		reporter.Progress(0, -1, T("Checking the signed repository ..."));
+		lists[repository] = FetchSignedList(repository);
+	}
+	const SignedList& list = lists[repository];
+	if (list.ok && IsListedInSignedSums(list.sums, attributes,
+			BaseName(candidate.path), package.sha256)) {
+		package.trust = kTrustSignedRepository;
+		package.verdict = TF("Matches the signed repository (%1).",
+			SignedRepositoryUrl(repository));
+		if (list.key == 1)
+			package.verdict += " " + std::string(T("(Signed with the backup key.)"));
+		LogDetails(reporter, package);
+		return true;
+	}
+
+	// Then the release's own checksum.
+	if (!candidate.expectedSha256.empty()) {
+		if (candidate.expectedSha256 != package.sha256) {
+			std::string text = TF("%1 does not match the checksum its release "
+				"publishes, so it was not installed: it may have been changed "
+				"or damaged on the way.\n\nThe release says: %2\nThe download "
+				"is: %3", BaseName(candidate.path), candidate.expectedSha256,
+				package.sha256);
+			reporter.Log(text);
+			Tell(text, B_STOP_ALERT);
+			return false;
+		}
+		package.trust = kTrustReleaseChecksum;
+		package.verdict = TF("Matches the checksum published with the release "
+			"(%1).", candidate.checksumName);
+		LogDetails(reporter, package);
+		return true;
+	}
+
+	package.trust = kTrustNone;
+	package.verdict = T("Not from a signed source.");
+	if (!candidate.checksumName.empty()) {
+		package.verdict += " " + TF("%1 has no checksum for this file.",
+			candidate.checksumName);
+	}
+	if (!list.ok) {
+		package.verdict += " " + TF("Could not check the signed repository: %1",
+			list.problem);
+	}
+	LogDetails(reporter, package);
+	return true;
+}
+
+
+// Runs pkgman's plan and says what is wrong with it, if anything. True when
+// the install may go ahead; *nothingToDo when pkgman would not change
+// anything.
+bool
+CheckPlan(const Reporter& reporter, const std::vector<std::string>& paths,
+	const std::vector<std::string>& names, InstallTarget target,
+	bool* nothingToDo)
+{
+	*nothingToDo = false;
+	reporter.Progress(0, -1, T("Checking what pkgman would change ..."));
+	reporter.Log(T("Checking what pkgman would change ..."));
+	int status = -1;
+	std::string output = PlanInstall(paths, target, reporter.Logger(), status);
+	PlanReport report = EvaluatePlan(output, status, names);
+	for (size_t i = 0; i < report.changes.size(); i++)
+		reporter.Log("  " + report.changes[i]);
+
+	std::string details;
+	for (size_t i = 0; i < report.details.size() && i < 25; i++)
+		details += (i > 0 ? "\n" : "") + report.details[i];
+	if (report.details.size() > 25) {
+		char more[32];
+		snprintf(more, sizeof(more), "\n(+%d)", (int)(report.details.size() - 25));
+		details += more;
+	}
+
+	std::string text;
+	switch (report.verdict) {
+		case kPlanGo:
+			return true;
+		case kPlanNothingToDo:
+			reporter.Log(T("pkgman has nothing to do: it is already installed."));
+			*nothingToDo = true;
+			return true;
+		case kPlanRefused:
+			text = TF("R InstallWizard stopped this. Besides the package, pkgman "
+				"would also make these changes, which can leave the system "
+				"unable to start:\n\n%1\n\nNothing was changed.", details);
+			break;
+		case kPlanDowngrade:
+			text = TF("pkgman would replace a newer installed version with this "
+				"older one:\n\n%1\n\nNothing was changed.", details);
+			break;
+		case kPlanProblems:
+			text = report.missingRequirements
+				? TF("This package needs something that is not installed and "
+					"that no repository offers:\n\n%1\n\nNothing was changed.",
+					details)
+				: TF("pkgman found problems with this package:\n\n%1\n\n"
+					"Nothing was changed.", details);
+			break;
+		case kPlanCrashed:
+			text = TF("pkgman crashed before it could work out the changes, so "
+				"nothing was changed:\n\n%1", details);
+			break;
+		case kPlanNoPlan:
+			text = TF("pkgman could not work out the changes, so nothing was "
+				"changed:\n\n%1", details);
+			break;
+	}
+	reporter.Log(text);
+	reporter.Progress(0, 0, "");
+	Tell(text, B_STOP_ALERT);
+	return false;
+}
+
+
+// Checks, asks, runs the plan, installs, then offers Desktop icons. ask:
+// let the user pick system or home (otherwise `target` is used).
+bool
+InstallFlow(const Reporter& reporter, const std::vector<Candidate>& candidates,
 	bool ask, InstallTarget target)
 {
-	std::vector<PackageInfo> infos;
-	for (size_t i = 0; i < paths.size(); i++) {
-		PackageInfo info;
-		std::string error;
-		if (!ReadPackageInfo(paths[i], info, error)) {
-			reporter.Log(error);
-			Tell(error, B_STOP_ALERT);
+	std::vector<CheckedPackage> packages;
+	std::map<std::string, SignedList> lists;
+	for (size_t i = 0; i < candidates.size(); i++) {
+		CheckedPackage package;
+		if (!CheckPackage(reporter, candidates[i], lists, package))
 			return false;
-		}
-		std::string problem = ArchitectureProblem(info.architecture);
-		if (!problem.empty()) {
-			reporter.Log(info.name + ": " + problem);
-			Tell(TF("%1 cannot be installed here.\n\n%2", info.name, problem),
-				B_STOP_ALERT);
-			return false;
-		}
-		infos.push_back(info);
+		packages.push_back(package);
 	}
-	if (infos.empty())
+	if (packages.empty())
 		return false;
-
-	std::string what = DescribePackages(infos);
 	reporter.Progress(0, 0, "");
-	if (ask) {
-		int32 choice = Ask(TF("Install this?\n\n%1\nWho should get it?", what),
-			T("Cancel"), T("Only me"), T("Everyone"));
-		if (choice == 0) {
-			reporter.Log(T("Cancelled."));
-			return false;
+
+	// What is installed already: the same version needs no pkgman, and a
+	// newer one is not replaced from here.
+	bool allInstalled = true;
+	for (size_t i = 0; i < packages.size(); i++) {
+		CheckedPackage& package = packages[i];
+		InstallTarget where[2] = { kInstallSystem, kInstallHome };
+		for (int w = 0; w < 2; w++) {
+			std::string installed = InstalledVersion(package.info.name, where[w]);
+			InstalledRelation relation = CompareInstalled(installed,
+				package.info.version);
+			if (relation == kInstalledNewer) {
+				std::string text = TF("A newer version of %1 is already "
+					"installed (%2), so this one (%3) was not installed. "
+					"Nothing was changed.", package.info.name,
+					installed + ", " + LocationName(where[w]),
+					package.info.version);
+				reporter.Log(text);
+				Tell(text);
+				return false;
+			}
+			if (relation == kInstalledSame && !package.installed) {
+				package.installed = true;
+				package.installedIn = where[w];
+			}
 		}
-		target = choice == 1 ? kInstallHome : kInstallSystem;
+		if (package.installed) {
+			reporter.Log(TF("%1 is already installed.", package.info.name + " "
+				+ package.info.version) + " (" + LocationName(package.installedIn)
+				+ ")");
+		} else
+			allInstalled = false;
 	}
 
-	std::vector<std::string> pending;
-	for (size_t i = 0; i < infos.size(); i++) {
-		if (IsInstalled(infos[i], target))
-			reporter.Log(TF("%1 is already installed.",
-				infos[i].name + " " + infos[i].version));
-		else
-			pending.push_back(infos[i].path);
-	}
-
-	if (!pending.empty()) {
-		reporter.Progress(0, -1, T("Installing ..."));
-		std::string error;
-		if (!InstallPackages(pending, target, reporter.Logger(), error)) {
-			reporter.Log(error);
-			Tell(error, B_STOP_ALERT);
-			return false;
+	if (allInstalled) {
+		target = packages[0].installedIn;
+	} else {
+		// Nothing vouches for it: say so, and go on only if told to.
+		std::string unvouched;
+		for (size_t i = 0; i < packages.size(); i++) {
+			const CheckedPackage& package = packages[i];
+			if (package.installed || package.trust != kTrustNone)
+				continue;
+			unvouched += "\n" + package.info.name + " " + package.info.version
+				+ "\n" + TF("From: %1", package.candidate.source.empty()
+					? package.candidate.path : package.candidate.source)
+				+ "\nSHA-256: " + package.sha256 + "\n";
 		}
-		reporter.Log(T("Installed."));
+		if (!unvouched.empty()) {
+			std::string text = std::string(T("Not from a signed source"))
+				+ "\n" + unvouched + "\n"
+				+ T("Neither the signed repository at pkgman.rainygirl.com nor "
+					"a checksum published with it vouches for this file. "
+					"Install it only if you trust where it came from.");
+			int32 choice = Ask(text, T("Cancel"), T("Install anyway"), NULL,
+				B_WARNING_ALERT);
+			if (choice != 1) {
+				reporter.Log(T("Cancelled."));
+				return false;
+			}
+			reporter.Log(T("Installing a package from an unsigned source, as "
+				"confirmed."));
+		}
+
+		if (ask) {
+			std::string what;
+			for (size_t i = 0; i < packages.size(); i++)
+				what += (i > 0 ? "\n" : "") + DescribePackage(packages[i]);
+			int32 choice = Ask(TF("Install this?\n\n%1\nWho should get it?",
+				what), T("Cancel"), T("Only me"), T("Everyone"));
+			if (choice != 1 && choice != 2) {
+				reporter.Log(T("Cancelled."));
+				return false;
+			}
+			target = choice == 1 ? kInstallHome : kInstallSystem;
+		}
+
+		std::vector<std::string> pending;
+		std::vector<std::string> names;
+		for (size_t i = 0; i < packages.size(); i++) {
+			if (packages[i].installed)
+				continue;
+			pending.push_back(packages[i].candidate.path);
+			names.push_back(packages[i].info.name);
+		}
+
+		bool nothingToDo = false;
+		if (!CheckPlan(reporter, pending, names, target, &nothingToDo))
+			return false;
+		if (!nothingToDo) {
+			reporter.Progress(0, -1, T("Installing ..."));
+			std::string error;
+			if (!InstallPackages(pending, target, reporter.Logger(), error)) {
+				reporter.Log(error);
+				reporter.Progress(0, 0, "");
+				Tell(error, B_STOP_ALERT);
+				return false;
+			}
+			reporter.Log(T("Installed."));
+		}
 	}
 
 	LaunchList targets;
 	std::set<std::string> seen;
-	for (size_t i = 0; i < infos.size(); i++) {
-		LaunchList list = LaunchTargets(infos[i], target);
+	for (size_t i = 0; i < packages.size(); i++) {
+		LaunchList list = LaunchTargets(packages[i].info, target);
 		for (size_t j = 0; j < list.size(); j++) {
 			if (seen.insert(list[j].second).second)
 				targets.push_back(list[j]);
@@ -177,8 +529,14 @@ InstallFlow(const Reporter& reporter, const std::vector<std::string>& paths,
 	for (size_t i = 0; i < targets.size(); i++)
 		names += "  " + targets[i].first + "\n";
 	reporter.Progress(0, 0, "");
-	int32 choice = Ask(TF("Installed.\n\nAdd an icon to the Desktop as well?\n\n%1",
-		names), T("No"), T("Add to Desktop"));
+	std::string question;
+	if (allInstalled) {
+		question = TF("It is already installed.\n\nAdd an icon to the Desktop "
+			"as well?\n\n%1", names);
+	} else
+		question = TF("Installed.\n\nAdd an icon to the Desktop as well?\n\n%1",
+			names);
+	int32 choice = Ask(question, T("No"), T("Add to Desktop"));
 	if (choice == 1)
 		AddDesktopLinks(targets, reporter.Logger());
 	return true;
@@ -205,7 +563,13 @@ StartInstallFiles(const BMessenger& window,
 {
 	std::thread([window, paths]() {
 		Reporter reporter(window);
-		bool ok = InstallFlow(reporter, paths, true, kInstallSystem);
+		std::vector<Candidate> candidates;
+		for (size_t i = 0; i < paths.size(); i++) {
+			Candidate candidate;
+			candidate.path = paths[i];
+			candidates.push_back(candidate);
+		}
+		bool ok = InstallFlow(reporter, candidates, true, kInstallSystem);
 		reporter.Progress(0, 0, "");
 		reporter.Finish(ok);
 	}).detach();
@@ -234,6 +598,7 @@ StartInstallUrl(const BMessenger& window, const std::string& input)
 
 		std::string directory = DownloadDirectory();
 		std::vector<std::string> files;
+		std::vector<Candidate> candidates;
 		for (size_t i = 0; i < packages.size(); i++) {
 			const RemotePackage& package = packages[i];
 			std::string path = directory + "/" + package.fileName;
@@ -261,9 +626,29 @@ StartInstallUrl(const BMessenger& window, const std::string& input)
 				return;
 			}
 			files.push_back(path);
+
+			Candidate candidate;
+			candidate.path = path;
+			candidate.source = package.url;
+			if (!package.checksumUrl.empty()) {
+				// The release's own checksum: read here, compared in
+				// InstallFlow.
+				candidate.checksumName = package.checksumName;
+				reporter.Log(TF("Checksum file: %1", package.checksumUrl));
+				std::string text;
+				int status = 0;
+				if (Http::GetString(package.checksumUrl,
+						std::vector<std::string>(), text, status, error)
+					&& status == 200) {
+					candidate.expectedSha256 = FindChecksum(text,
+						package.fileName);
+				} else
+					reporter.Log(TF("Could not download %1.", package.checksumName));
+			}
+			candidates.push_back(candidate);
 		}
 
-		bool ok = InstallFlow(reporter, files, true, kInstallSystem);
+		bool ok = InstallFlow(reporter, candidates, true, kInstallSystem);
 		// pkgman has its own copy now.
 		for (size_t i = 0; i < files.size(); i++)
 			unlink(files[i].c_str());
@@ -299,8 +684,11 @@ StartBuild(const BMessenger& window, const BuildRequest& request,
 
 		bool ok = true;
 		if (install) {
-			std::vector<std::string> main(1, files[0]);
-			ok = InstallFlow(reporter, main, false, target);
+			Candidate candidate;
+			candidate.path = files[0];
+			candidate.madeHere = true;
+			ok = InstallFlow(reporter, std::vector<Candidate>(1, candidate),
+				false, target);
 		} else {
 			reporter.Progress(0, 0, "");
 			Tell(TF("Made in %1:\n\n%2", request.outputDir, made));

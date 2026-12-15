@@ -29,6 +29,9 @@ struct PackageInfo {
 	std::string version;
 	std::string summary;
 	std::string architecture;
+	std::string vendor;
+	std::string packager;
+	std::vector<std::string> requirements;
 	// Paths inside the package ("apps/Foo/Foo", "data/deskbar/menu/...").
 	std::vector<std::string> entries;
 };
@@ -47,8 +50,14 @@ enum InstallTarget {
 // /boot/system or ~/config: where a package's entries end up.
 std::string InstallRoot(InstallTarget target);
 
-// The package file of that name is already active there.
-bool IsInstalled(const PackageInfo& info, InstallTarget target);
+// The version of the package of that name active there; empty if none.
+std::string InstalledVersion(const std::string& name, InstallTarget target);
+
+// pkgman's plan for installing these files: `echo n | pkgman install`, which
+// prints what it would change and then, told "n", changes nothing. Returns
+// its output; exitStatus is the shell's (128 + signal if pkgman was killed).
+std::string PlanInstall(const std::vector<std::string>& paths,
+	InstallTarget target, const LogFunc& log, int& exitStatus);
 
 bool InstallPackages(const std::vector<std::string>& paths,
 	InstallTarget target, const LogFunc& log, std::string& error);

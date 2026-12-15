@@ -1,0 +1,9 @@
+  100% repochecksum-1 [64 바이트]
+HaikuPorts의 체크섬 검증 중...done.
+Encountered problems:
+problem 1: nothing provides lib:libriw_missing_test needed by msvdx_firmware-0.30-98
+  solution 1:
+    - do not install "pkg:msvdx_firmware-0.30-98-any"
+Please select a solution, skip the problem for now or quit.
+select [1/s/q]: *** invalid input
+select [1/s/q]: 

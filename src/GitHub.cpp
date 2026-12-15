@@ -4,6 +4,7 @@
 #include "HttpClient.h"
 #include "JsonValue.h"
 #include "PackageTools.h"
+#include "Safety.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -105,8 +106,25 @@ FittingAssets(const JsonValue& release)
 		if (size != NULL)
 			package.size = (long long)size->AsDouble(-1);
 		if (!EndsWith(package.fileName, ".hpkg") || IsAuxiliary(package.fileName)
-			|| !IsSafeFileName(package.fileName))
+			|| !IsSafeFileName(package.fileName)
+			|| package.url.compare(0, 8, "https://") != 0)
 			continue;
+		// The release's own checksum for it, the per-file kind first.
+		int bestRank = 0;
+		for (size_t j = 0; j < assets->arrayValue.size(); j++) {
+			const JsonValue* otherName = assets->arrayValue[j].Find("name");
+			const JsonValue* otherUrl
+				= assets->arrayValue[j].Find("browser_download_url");
+			if (otherName == NULL || otherUrl == NULL)
+				continue;
+			int rank = ChecksumAssetRank(otherName->AsString(), package.fileName);
+			if (rank > bestRank
+				&& otherUrl->AsString().compare(0, 8, "https://") == 0) {
+				bestRank = rank;
+				package.checksumName = otherName->AsString();
+				package.checksumUrl = otherUrl->AsString();
+			}
+		}
 		std::string arch = FileArchitecture(package.fileName);
 		if (arch == primary || arch == "any")
 			preferred.push_back(package);
@@ -160,9 +178,15 @@ ResolvePackageUrl(const std::string& rawInput,
 		return false;
 	}
 
+	// Over plain http anyone on the way can change the download.
+	if (input.compare(0, 7, "http://") == 0) {
+		error = T("Only https:// addresses are accepted: over plain http a "
+			"download can be changed on the way.");
+		return false;
+	}
+
 	// A direct link to a package file.
-	if ((input.compare(0, 8, "https://") == 0
-			|| input.compare(0, 7, "http://") == 0)
+	if (input.compare(0, 8, "https://") == 0
 		&& EndsWith(input.substr(0, input.find('?')), ".hpkg")) {
 		RemotePackage package;
 		package.url = input;
@@ -179,7 +203,7 @@ ResolvePackageUrl(const std::string& rawInput,
 	}
 
 	std::string rest = input;
-	const char* prefixes[] = { "https://", "http://", "www.", "github.com/" };
+	const char* prefixes[] = { "https://", "www.", "github.com/" };
 	for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++) {
 		size_t n = strlen(prefixes[i]);
 		if (rest.compare(0, n, prefixes[i]) == 0)
