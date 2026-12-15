@@ -18,6 +18,24 @@ Installs Haiku packages without a terminal. Drop an `.hpkg` on the window, or ty
 
 The window speaks English, Italian, Korean and Japanese, following the first of those in the Locale preferences.
 
+## Safety
+
+Before pkgman is asked to change anything, R InstallWizard shows the package's name, version, architecture, vendor and requirements, the file's SHA-256 and where it came from, and checks:
+
+- **The signed repository.** It downloads `SHA256SUMS` and `SHA256SUMS.sig` from pkgman.rainygirl.com (the repository for the package's architecture) and checks the Ed25519 signature with the keys built into the app. If the list names this package (its name, version and architecture) with this file's SHA-256, the package shows as **matching the signed repository**, whoever handed you the file. The signing key's SHA-256 fingerprint (of its DER form) is
+
+  `1d8a1481ca875e514d02c9ee36f1e95c3dadaa82e7505eef8aaae8208ce2b323`
+
+  The app also accepts a second key, a backup used only if the first is retired:
+
+  `6067a46eeae3cbeaed0d7dabbe75e1da342870f3f795d98b7f8c62fe76523c7a`
+
+  To check them by hand, download [verify-repo.sh](https://pkgman.rainygirl.com/verify-repo.sh) and run `sh verify-repo.sh`; it prints the same fingerprints.
+- **A release's checksum.** From GitHub only `https://` addresses are used (a redirect to plain `http` is refused). If the release also publishes `<file>.sha256` or a `SHA256SUMS` list, the download is checked against it; if it does not match, nothing is installed.
+- **Anything else** (a file from elsewhere, or a release without a checksum) gets a warning, **Not from a signed source**, with the file's SHA-256, and is installed only if you confirm it.
+- **The architecture and what is installed.** A package for another architecture is explained and not installed. If the same version is already installed, or a newer one, it says so and leaves pkgman alone.
+- **pkgman's plan.** The install is first asked of pkgman without carrying it out. Requirements that nothing provides are listed. If pkgman would also remove packages you did not ask to remove, downgrade any package, or touch the system packages (`haiku`, `haiku_loader`, `haiku_x86`), R InstallWizard stops and lists those changes; if pkgman crashes while working out the plan, it says that nothing was changed.
+
 ## Install with pkgman
 
 | Haiku | Commands |
@@ -45,7 +63,7 @@ make                # x86_64, arm64
 setarch x86 make    # 32-bit x86_gcc2 systems
 ```
 
-Cross-building from another system is described in `tools/cross-build.sh`.
+Cross-building from another system is described in `tools/cross-build.sh`, packaging in `tools/make-hpkg.sh`. The safety checks have host tests: `tests/run-host-tests.sh` (needs OpenSSL 3 and curl).
 
 ## License
 
