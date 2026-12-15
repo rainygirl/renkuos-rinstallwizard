@@ -3,16 +3,24 @@
 # dist/<arch>/RInstallWizard, resources attached (rc + xres from the Haiku
 # build tools). Nothing has to run on Haiku itself.
 #
-#   tools/cross-build.sh arm64    container with a Haiku arm64 build tree
-#   tools/cross-build.sh x86      gcc2 hybrid's modern x86 compiler, on the
-#                                 build host that has an x86_gcc2h tree
-#   tools/cross-build.sh x86_64   haiku/cross-compiler:x86_64-r1beta4 image
+# Each runs in a local Docker container that holds a RenkuOS build tree:
+#
+#   tools/cross-build.sh arm64    the arm64 tree (haiku-builder)
+#   tools/cross-build.sh x86      the x86_gcc2 hybrid's modern x86 compiler,
+#                                 secondary architecture (vaio-p-builder);
+#                                 this is what rinstallwizard_x86 ships
+#   tools/cross-build.sh x86_64   gcc 13 and an x86_64 sysroot that has
+#                                 OpenSSL 3 (haiku-chromium)
+#
+# The source is C++17, so there is no gcc2 build.
 #
 #   ARM64_CONTAINER   default haiku-builder
 #   ARM64_GENERATED   default /root/renku-arm64-work/generated.arm64
-#   X86_HOST          default the build Mac (ssh; Docker Desktop there)
 #   X86_CONTAINER     default vaio-p-builder
 #   X86_GENERATED     default /vaio-p/work/generated.x86_gcc2h
+#   X64_CONTAINER     default haiku-chromium
+#   X64_SYSROOT       default /root/sysroot-x64
+#   X64_CXX           default /root/gen-x64/cross-tools-x86_64/bin/x86_64-unknown-haiku-g++
 set -e
 
 ARCH="$1"
@@ -21,7 +29,7 @@ OUT="$HERE/dist/$ARCH"
 mkdir -p "$OUT"
 
 # One line: it is expanded inside the remote sh -c script.
-SRCS="App DropZone GitHub HttpClient Jobs JsonValue MainWindow MakePackageWindow PackageTools Settings Strings"
+SRCS="App Crypto DropZone GitHub HttpClient Jobs JsonValue MainWindow MakePackageWindow PackageTools Safety Settings Strings"
 CXXFLAGS="-O2 -Wall -Wno-multichar -std=c++17"
 
 # Compile, link, then attach the resources with the build tree's host rc/xres.
@@ -62,9 +70,8 @@ arm64)
 		| tar xf - -C "$OUT"
 	;;
 x86)
-	# Runs on another machine over ssh, so the build steps travel as a script
-	# file inside the tar stream rather than through two layers of quoting.
-	HOST="${X86_HOST:-the build Mac}"
+	# The build steps travel as a script file inside the tar stream rather
+	# than through another layer of quoting.
 	CONTAINER="${X86_CONTAINER:-vaio-p-builder}"
 	GEN="${X86_GENERATED:-/vaio-p/work/generated.x86_gcc2h}"
 	P="$GEN/objects/haiku/x86_gcc2/packaging/packages_build/regular"
@@ -96,33 +103,30 @@ LIBS="-B\$S/develop/lib/x86/ -L\$S/develop/lib/x86 -L\$W/ssl/develop/lib/x86 -L\
 $BUILD
 SCRIPT
 	( cd "$STAGE" && tar cf - src build.sh ) \
-		| ssh "$HOST" "/usr/local/bin/docker --context desktop-linux exec -i $CONTAINER sh -c 'W=/tmp/riw-cross-\$\$; mkdir -p \$W && cd \$W && tar xf - && sh build.sh; rc=\$?; rm -rf \$W; exit \$rc'" \
+		| docker exec -i "$CONTAINER" sh -c 'W=/tmp/riw-cross-$$; mkdir -p $W && cd $W && tar xf - && sh build.sh; rc=$?; rm -rf $W; exit $rc' \
 		| tar xf - -C "$OUT"
 	rm -rf "$STAGE"
 	;;
 x86_64)
-	# The image has Haiku's headers and kits but not OpenSSL (HaikuPorts'
-	# openssl3 packages are fetched, as rworldradio does) and no rc/xres:
-	# the resources are attached afterwards with the arm64 tree's host tools,
+	# That sysroot has Haiku's kits and OpenSSL 3 but no rc/xres: the
+	# resources are attached afterwards with the arm64 tree's host tools,
 	# which handle any ELF.
-	SSL_URL=https://eu.hpkg.haiku-os.org/haikuports/master/x86_64/current/packages
-	SSL_VERSION="${SSL_VERSION:-3.5.8-2}"
+	X64_CONTAINER="${X64_CONTAINER:-haiku-chromium}"
+	X64_SYSROOT="${X64_SYSROOT:-/root/sysroot-x64}"
+	X64_CXX="${X64_CXX:-/root/gen-x64/cross-tools-x86_64/bin/x86_64-unknown-haiku-g++}"
 	( cd "$HERE" && tar cf - src ) \
-		| docker run --rm -i --platform linux/amd64 haiku/cross-compiler:x86_64-r1beta4 sh -c "
+		| docker exec -i "$X64_CONTAINER" sh -c "
 			set -e
-			mkdir -p /work/ssl && cd /work && tar xf -
-			for p in openssl3 openssl3_devel; do
-				wget -q -O \$p.hpkg $SSL_URL/\$p-$SSL_VERSION-x86_64.hpkg
-				package extract -C /work/ssl \$p.hpkg >&2
-			done
+			W=/tmp/riw-cross-\$\$; mkdir -p \$W && cd \$W && tar xf -
 			for s in $SRCS; do
-				x86_64-unknown-haiku-g++ -c src/\$s.cpp $CXXFLAGS -Isrc \
-					-I/work/ssl/develop/headers -o \$s.o >&2
+				$X64_CXX --sysroot=$X64_SYSROOT -c src/\$s.cpp $CXXFLAGS -Isrc \
+					-o \$s.o >&2
 			done
-			x86_64-unknown-haiku-g++ -o RInstallWizard *.o -Xlinker -soname=_APP_ \
-				-L/work/ssl/develop/lib -L/work/ssl/lib \
+			$X64_CXX --sysroot=$X64_SYSROOT -o RInstallWizard *.o \
+				-Xlinker -soname=_APP_ \
+				-L$X64_SYSROOT/boot/system/develop/lib -L$X64_SYSROOT/boot/system/lib \
 				-lbe -ltracker -lbnetapi -lnetwork -lssl -lcrypto -lstdc++ >&2
-			tar cf - RInstallWizard" \
+			tar cf - RInstallWizard; cd /; rm -rf \$W" \
 		| tar xf - -C "$OUT"
 	CONTAINER="${ARM64_CONTAINER:-haiku-builder}"
 	GEN="${ARM64_GENERATED:-/root/renku-arm64-work/generated.arm64}"
