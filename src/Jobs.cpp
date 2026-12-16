@@ -7,6 +7,7 @@
 #include "GitHub.h"
 #include "HttpClient.h"
 #include "Safety.h"
+#include "SystemCheck.h"
 
 #include <Alert.h>
 #include <FindDirectory.h>
@@ -18,6 +19,7 @@
 #include <TextView.h>
 
 #include <stdio.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <map>
@@ -115,6 +117,71 @@ BaseName(const std::string& path)
 {
 	size_t slash = path.rfind('/');
 	return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+
+long long
+FileSize(const std::string& path)
+{
+	struct stat st;
+	return stat(path.c_str(), &st) == 0 ? (long long)st.st_size : 0;
+}
+
+
+// Shows what a system check found, the way R AppMarket's System check does:
+// each finding, then what to do about it. Nothing found: one line in the
+// log (none when quiet). Warnings: the user may go on. Problems: the install
+// is not started. True when it may go ahead.
+bool
+ConfirmChecks(const Reporter& reporter, const std::vector<CheckItem>& items,
+	bool quiet)
+{
+	if (items.empty()) {
+		if (!quiet)
+			reporter.Log(T("System check: no problems found."));
+		return true;
+	}
+	std::string problems, warnings;
+	for (size_t i = 0; i < items.size(); i++) {
+		const CheckItem& item = items[i];
+		bool fail = item.level == preflight::kFail;
+		std::string line = fail ? TF("Problem: %1", item.text)
+			: TF("Warning: %1", item.text);
+		// A no-break space keeps the arrow with the first word of the fix
+		// (a Japanese sentence has no spaces to wrap at).
+		std::string fix = "  ->\xC2\xA0" + item.fix;
+		reporter.Log(line);
+		reporter.Log(fix);
+		(fail ? problems : warnings) += line + "\n" + fix + "\n\n";
+	}
+	reporter.Progress(0, 0, "");
+	if (!problems.empty()) {
+		reporter.Log(T("Nothing was changed."));
+		Tell(TF("The system check found a problem, so the install was not "
+			"started:\n\n%1Nothing was changed.", problems + warnings),
+			B_STOP_ALERT);
+		return false;
+	}
+	int32 choice = Ask(TF("The system check found something to look at "
+		"first:\n\n%1Install anyway?", warnings), T("Cancel"),
+		T("Install anyway"), NULL, B_WARNING_ALERT);
+	if (choice != 1) {
+		reporter.Log(T("Cancelled."));
+		return false;
+	}
+	reporter.Log(T("Going on despite the warnings, as confirmed."));
+	return true;
+}
+
+
+bool
+RunPreflight(const Reporter& reporter, const SystemCheckRequest& request)
+{
+	reporter.Progress(0, -1, T("Checking the system ..."));
+	reporter.Log(T("Checking the system ..."));
+	std::vector<CheckItem> items = RunSystemCheck(request);
+	reporter.Progress(0, 0, "");
+	return ConfirmChecks(reporter, items, false);
 }
 
 
@@ -360,7 +427,7 @@ CheckPackage(const Reporter& reporter, const Candidate& candidate,
 bool
 CheckPlan(const Reporter& reporter, const std::vector<std::string>& paths,
 	const std::vector<std::string>& names, InstallTarget target,
-	bool* nothingToDo)
+	bool* nothingToDo, std::vector<std::string>* changes)
 {
 	*nothingToDo = false;
 	reporter.Progress(0, -1, T("Checking what pkgman would change ..."));
@@ -370,6 +437,7 @@ CheckPlan(const Reporter& reporter, const std::vector<std::string>& paths,
 	PlanReport report = EvaluatePlan(output, status, names);
 	for (size_t i = 0; i < report.changes.size(); i++)
 		reporter.Log("  " + report.changes[i]);
+	*changes = report.changes;
 
 	std::string details;
 	for (size_t i = 0; i < report.details.size() && i < 25; i++)
@@ -525,9 +593,25 @@ InstallFlow(const Reporter& reporter, const std::vector<Candidate>& candidates,
 		}
 
 		bool nothingToDo = false;
-		if (!CheckPlan(reporter, pending, names, target, &nothingToDo))
+		std::vector<std::string> changes;
+		if (!CheckPlan(reporter, pending, names, target, &nothingToDo,
+				&changes))
 			return false;
 		if (!nothingToDo) {
+			// What pkgman downloads besides: does it all fit?
+			reporter.Progress(0, -1, T("Checking the system ..."));
+			long long localBytes = 0;
+			for (size_t i = 0; i < pending.size(); i++)
+				localBytes += FileSize(pending[i]);
+			std::string summary;
+			std::vector<CheckItem> items = CheckPlanDownloads(changes, target,
+				localBytes, summary);
+			if (!summary.empty())
+				reporter.Log(summary);
+			reporter.Progress(0, 0, "");
+			if (!ConfirmChecks(reporter, items, true))
+				return false;
+
 			reporter.Progress(0, -1, T("Installing ..."));
 			std::string error;
 			if (!InstallPackages(pending, target, reporter.Logger(), error)) {
@@ -593,12 +677,15 @@ StartInstallFiles(const BMessenger& window,
 	std::thread([window, paths]() {
 		Reporter reporter(window);
 		std::vector<Candidate> candidates;
+		SystemCheckRequest request;
 		for (size_t i = 0; i < paths.size(); i++) {
 			Candidate candidate;
 			candidate.path = paths[i];
 			candidates.push_back(candidate);
+			request.packageBytes += FileSize(paths[i]);
 		}
-		bool ok = InstallFlow(reporter, candidates, true, kInstallSystem);
+		bool ok = RunPreflight(reporter, request)
+			&& InstallFlow(reporter, candidates, true, kInstallSystem);
 		reporter.Progress(0, 0, "");
 		reporter.Finish(ok);
 	}).detach();
@@ -610,6 +697,16 @@ StartInstallUrl(const BMessenger& window, const std::string& input)
 {
 	std::thread([window, input]() {
 		Reporter reporter(window);
+		std::string directory = DownloadDirectory();
+		SystemCheckRequest request;
+		request.download = true;
+		request.probeUrl = preflight::DownloadProbeUrl(input);
+		request.downloadDirectory = directory;
+		if (!RunPreflight(reporter, request)) {
+			reporter.Finish(false);
+			return;
+		}
+
 		reporter.Log(TF("Looking up %1 ...", input));
 		reporter.Progress(0, -1, T("Asking GitHub ..."));
 
@@ -625,7 +722,20 @@ StartInstallUrl(const BMessenger& window, const std::string& input)
 		}
 		reporter.Log(TF("Found %1", description));
 
-		std::string directory = DownloadDirectory();
+		// Now that the sizes are known: the downloads and pkgman's copies.
+		long long bytes = 0;
+		for (size_t i = 0; i < packages.size(); i++) {
+			if (packages[i].size > 0)
+				bytes += packages[i].size;
+		}
+		std::vector<std::string> volumes;
+		volumes.push_back(directory);
+		volumes.push_back(InstallRoot(kInstallSystem));
+		volumes.push_back(InstallRoot(kInstallHome));
+		if (!ConfirmChecks(reporter, CheckFreeSpace(bytes * 2, volumes), true)) {
+			reporter.Finish(false);
+			return;
+		}
 		std::vector<std::string> files;
 		std::vector<Candidate> candidates;
 		for (size_t i = 0; i < packages.size(); i++) {
@@ -716,8 +826,11 @@ StartBuild(const BMessenger& window, const BuildRequest& request,
 			Candidate candidate;
 			candidate.path = files[0];
 			candidate.madeHere = true;
-			ok = InstallFlow(reporter, std::vector<Candidate>(1, candidate),
-				false, target);
+			SystemCheckRequest check;
+			check.packageBytes = FileSize(files[0]);
+			ok = RunPreflight(reporter, check)
+				&& InstallFlow(reporter, std::vector<Candidate>(1, candidate),
+					false, target);
 		} else {
 			reporter.Progress(0, 0, "");
 			Tell(TF("Made in %1:\n\n%2", request.outputDir, made));

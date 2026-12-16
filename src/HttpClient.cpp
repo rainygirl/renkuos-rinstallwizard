@@ -9,6 +9,7 @@
 #include <openssl/x509v3.h>
 
 #include <cctype>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -124,24 +125,49 @@ public:
 			SSL_CTX_free(fContext);
 	}
 
-	bool Open(const Url& url, std::string& error)
+	// failure, when given, says what went wrong (Http::Failure).
+	bool Open(const Url& url, std::string& error, bigtime_t timeout = kTimeout,
+		Failure* failure = NULL)
 	{
+		Failure dummy;
+		Failure& why = failure != NULL ? *failure : dummy;
+		why = kFailNone;
 		BNetworkAddress address;
 		if (address.SetTo(url.host.c_str(), url.port) != B_OK) {
 			error = TF("Cannot find %1 on the network.", url.host);
+			why = kFailName;
 			return false;
 		}
-		if (fSocket.Connect(address, kTimeout) != B_OK) {
+		status_t status = fSocket.Connect(address, timeout);
+		if (status != B_OK && address.Family() == AF_INET6) {
+			// An IPv6 address is preferred when the name has one, but the
+			// network may only carry IPv4.
+			BNetworkAddress v4;
+			if (v4.SetTo(AF_INET, url.host.c_str(), url.port) == B_OK)
+				status = fSocket.Connect(v4, timeout);
+		}
+		if (status != B_OK) {
 			error = TF("Cannot connect to %1.", url.host);
+			if (status == B_TIMED_OUT || status == ETIMEDOUT
+				|| status == B_WOULD_BLOCK)
+				why = kFailTimeout;
+			else if (status == ECONNREFUSED)
+				why = kFailRefused;
+			else if (status == ENETUNREACH || status == EHOSTUNREACH
+				|| status == ENETDOWN)
+				why = kFailUnreachable;
+			else
+				why = kFailTimeout;
 			return false;
 		}
-		fSocket.SetTimeout(kTimeout);
+		fSocket.SetTimeout(timeout);
 		if (!url.tls)
 			return true;
 
 		fContext = SSL_CTX_new(TLS_client_method());
 		if (fContext == NULL) {
 			error = TF("The secure connection to %1 failed.", url.host);
+			why = kFailSecure;
 			return false;
 		}
 		SSL_CTX_set_verify(fContext, SSL_VERIFY_PEER, NULL);
@@ -157,8 +183,11 @@ public:
 				error = TF("The certificate of %1 is not trusted: %2. Is the "
 					"system clock right?", url.host,
 					X509_verify_cert_error_string(verify));
-			} else
+				why = kFailCertificate;
+			} else {
 				error = TF("The secure connection to %1 failed.", url.host);
+				why = kFailSecure;
+			}
 			return false;
 		}
 		return true;
@@ -259,7 +288,7 @@ Get(const std::string& startUrl, const std::vector<std::string>& headers,
 
 		std::string request = "GET " + url.path + " HTTP/1.1\r\n"
 			"Host: " + url.host + "\r\n"
-			"User-Agent: RInstallWizard/1.1 (Haiku)\r\n"
+			"User-Agent: RInstallWizard/1.2 (Haiku)\r\n"
 			"Accept-Encoding: identity\r\n"
 			"Connection: close\r\n";
 		for (size_t i = 0; i < headers.size(); i++)
@@ -352,6 +381,72 @@ Get(const std::string& startUrl, const std::vector<std::string>& headers,
 		return true;
 	}
 	error = T("Too many redirects.");
+	return false;
+}
+
+
+bool
+Head(const std::string& startUrl, long long timeout, int& status,
+	long long& length, Failure& failure, std::string& error)
+{
+	status = 0;
+	length = -1;
+	failure = kFailNone;
+	std::string current = startUrl;
+	for (int redirect = 0; redirect < 8; redirect++) {
+		Url url = ParseUrl(current);
+		if (!url.valid) {
+			error = "not an http(s) URL: " + current;
+			failure = kFailProtocol;
+			return false;
+		}
+		Connection c;
+		if (!c.Open(url, error, (bigtime_t)timeout, &failure))
+			return false;
+		std::string request = "HEAD " + url.path + " HTTP/1.1\r\n"
+			"Host: " + url.host + "\r\n"
+			"User-Agent: RInstallWizard/1.2 (Haiku)\r\n"
+			"Accept-Encoding: identity\r\n"
+			"Connection: close\r\n\r\n";
+		if (!c.Write(request)) {
+			error = TF("Cannot connect to %1.", url.host);
+			failure = kFailTimeout;
+			return false;
+		}
+		size_t headerEnd;
+		while ((headerEnd = c.Buffer().find("\r\n\r\n")) == std::string::npos) {
+			if (c.Buffer().size() > 65536 || !c.Fill()) {
+				error = TF("%1 did not answer properly.", url.host);
+				// Nothing at all within the time is a silent server.
+				failure = c.Buffer().empty() ? kFailTimeout : kFailProtocol;
+				return false;
+			}
+		}
+		std::string head = c.Buffer().substr(0, headerEnd);
+		if (head.compare(0, 5, "HTTP/") != 0) {
+			error = TF("%1 did not answer properly.", url.host);
+			failure = kFailProtocol;
+			return false;
+		}
+		size_t space = head.find(' ');
+		status = space == std::string::npos ? 0 : atoi(head.c_str() + space + 1);
+		if (status >= 300 && status < 400 && status != 304) {
+			std::string location = Header(head, "location");
+			if (location.empty())
+				return true;
+			std::string next = Resolve(current, location);
+			if (url.tls && strncmp(next.c_str(), "https://", 8) != 0)
+				return true;
+			current = next;
+			continue;
+		}
+		std::string size = Header(head, "content-length");
+		if (!size.empty())
+			length = atoll(size.c_str());
+		return true;
+	}
+	error = T("Too many redirects.");
+	failure = kFailProtocol;
 	return false;
 }
 

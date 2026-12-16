@@ -498,6 +498,313 @@ const Translation kTranslations[] = {
 		"pkgman이 변경 내용을 계산하지 못해 아무것도 변경하지 않았습니다:\n\n%1",
 		"pkgman が変更内容を決められなかったため、何も変更していません:"
 		"\n\n%1" },
+	// The system check before an install (SystemCheck.cpp)
+	{ "Checking the system ...", "Controllo del sistema ...",
+		"시스템을 점검하는 중입니다 ...", "システムをチェックしています ..." },
+	{ "System check: no problems found.",
+		"Controllo del sistema: nessun problema.",
+		"시스템 점검: 문제가 없습니다.",
+		"システムチェック: 問題はありません。" },
+	{ "Problem: %1", "Problema: %1", "문제: %1", "問題: %1" },
+	{ "Warning: %1", "Avviso: %1", "경고: %1", "警告: %1" },
+	{ "Nothing was changed.", "Non è stato modificato nulla.",
+		"아무것도 변경하지 않았습니다.", "何も変更していません。" },
+	{ "The system check found a problem, so the install was not started:"
+		"\n\n%1Nothing was changed.",
+		"Il controllo del sistema ha trovato un problema, quindi "
+		"l'installazione non è stata avviata:\n\n%1Non è stato modificato "
+		"nulla.",
+		"시스템 점검에서 문제를 발견해 설치를 시작하지 않았습니다:\n\n%1"
+		"아무것도 변경하지 않았습니다.",
+		"システムチェックで問題が見つかったため、インストールを始めません"
+		"でした:\n\n%1何も変更していません。" },
+	{ "The system check found something to look at first:\n\n%1"
+		"Install anyway?",
+		"Il controllo del sistema ha trovato qualcosa da verificare prima:"
+		"\n\n%1Installare comunque?",
+		"시스템 점검에서 먼저 살펴볼 것을 발견했습니다:\n\n%1그래도 "
+		"설치하시겠습니까?",
+		"システムチェックで先に確認したほうがよいことが見つかりました:\n\n"
+		"%1それでもインストールしますか?" },
+	{ "Going on despite the warnings, as confirmed.",
+		"Si prosegue nonostante gli avvisi, come confermato.",
+		"확인한 대로 경고를 무릅쓰고 계속합니다.",
+		"確認のとおり、警告があっても続けます。" },
+	{ "pkgman, which does the installing, is missing.",
+		"Manca pkgman, che esegue l'installazione.",
+		"설치를 맡는 pkgman이 없습니다.",
+		"インストールを行う pkgman がありません。" },
+	{ "It is part of the system (the haiku package). Restart; if it is still "
+		"missing, the system needs repairing.",
+		"Fa parte del sistema (il pacchetto haiku). Riavvia; se manca ancora, "
+		"il sistema va riparato.",
+		"시스템(haiku 패키지)의 일부입니다. 다시 시작하십시오. 그래도 없으면 "
+		"시스템을 복구해야 합니다.",
+		"システム (haiku パッケージ) の一部です。再起動してください。それでも"
+		"ない場合はシステムの修復が必要です。" },
+	{ "package_daemon is not running, so no package can be installed or "
+		"removed now.",
+		"package_daemon non è in esecuzione, quindi ora non si può installare "
+		"né rimuovere alcun pacchetto.",
+		"package_daemon이 실행되고 있지 않아 지금은 패키지를 설치하거나 제거할 "
+		"수 없습니다.",
+		"package_daemon が動いていないため、今はパッケージのインストールも"
+		"削除もできません。" },
+	{ "Restart the computer. If it is still not running afterwards, "
+		"R AppMarket's System check shows why.",
+		"Riavvia il computer. Se dopo non è ancora in esecuzione, il Controllo "
+		"del sistema di R AppMarket mostra il perché.",
+		"컴퓨터를 다시 시작하십시오. 그 뒤에도 실행되지 않으면 R AppMarket의 "
+		"시스템 점검에서 원인을 볼 수 있습니다.",
+		"コンピューターを再起動してください。それでも動かない場合は、"
+		"R AppMarket のシステムチェックで原因がわかります。" },
+	{ "Another package change is in progress (%1 is running).",
+		"È in corso un'altra modifica ai pacchetti (%1 è in esecuzione).",
+		"다른 패키지 변경이 진행 중입니다(%1 실행 중).",
+		"別のパッケージ変更が進行中です (%1 が実行中)。" },
+	{ "Wait until it has finished, then try again.",
+		"Attendi che finisca, poi riprova.",
+		"끝날 때까지 기다린 뒤 다시 시도하십시오.",
+		"終わるまで待ってから、もう一度試してください。" },
+	{ "An earlier package change was not finished: %1",
+		"Una modifica ai pacchetti precedente non è stata completata: %1",
+		"이전 패키지 변경이 끝나지 않았습니다: %1",
+		"前のパッケージ変更が完了していません: %1" },
+	{ "Restart the computer first: package_daemon completes or drops the "
+		"change while starting up. Until then a new install fails or waits "
+		"behind it.",
+		"Prima riavvia il computer: all'avvio package_daemon completa o "
+		"scarta la modifica. Fino ad allora una nuova installazione fallisce "
+		"o resta in attesa.",
+		"먼저 컴퓨터를 다시 시작하십시오. 시작하면서 package_daemon이 그 변경을 "
+		"마치거나 버립니다. 그 전에는 새 설치가 실패하거나 뒤에서 기다리게 "
+		"됩니다.",
+		"先にコンピューターを再起動してください。起動時に package_daemon が"
+		"その変更を完了するか破棄します。それまでは新しいインストールは失敗"
+		"するか、後ろで待たされます。" },
+	{ "A leftover of an interrupted install is still there: %1",
+		"È rimasto un residuo di un'installazione interrotta: %1",
+		"중단된 설치가 남긴 것이 아직 있습니다: %1",
+		"中断したインストールの残りがまだあります: %1" },
+	{ "It usually does no harm. R AppMarket's System check (renku-doctor "
+		"--fix) can move it out of the way.",
+		"Di solito non fa danni. Il Controllo del sistema di R AppMarket "
+		"(renku-doctor --fix) può spostarlo da parte.",
+		"대개 해가 없습니다. R AppMarket의 시스템 점검(renku-doctor --fix)으로 "
+		"치워 둘 수 있습니다.",
+		"通常は害はありません。R AppMarket のシステムチェック (renku-doctor "
+		"--fix) で別の場所へ移せます。" },
+	{ "%1 is changing packages right now.",
+		"%1 sta modificando i pacchetti proprio ora.",
+		"%1이(가) 지금 패키지를 변경하고 있습니다.",
+		"%1 が今パッケージを変更しています。" },
+	{ "Wait until it has finished: two package changes at once can fail.",
+		"Attendi che finisca: due modifiche ai pacchetti insieme possono "
+		"fallire.",
+		"끝날 때까지 기다리십시오. 패키지 변경 두 개를 동시에 하면 실패할 수 "
+		"있습니다.",
+		"終わるまで待ってください。パッケージ変更を同時に二つ行うと失敗する"
+		"ことがあります。" },
+	{ "Not enough free space on %1: %2 free, about %3 needed.",
+		"Spazio libero insufficiente su %1: %2 liberi, ne servono circa %3.",
+		"%1에 빈 공간이 부족합니다: %2 남음, 약 %3 필요.",
+		"%1 の空き容量が足りません: 空き %2、必要なのは約 %3 です。" },
+	{ "Make room first (empty the Trash, remove downloads you no longer "
+		"need). A full disk leaves half-written packages behind.",
+		"Prima libera spazio (svuota il Cestino, elimina i download che non "
+		"servono più). Un disco pieno lascia pacchetti scritti a metà.",
+		"먼저 공간을 확보하십시오(휴지통 비우기, 필요 없는 다운로드 삭제). "
+		"디스크가 가득 차면 반쯤 기록된 패키지가 남습니다.",
+		"先に空きを作ってください (ゴミ箱を空にする、不要なダウンロードを"
+		"消す)。ディスクがいっぱいだと書きかけのパッケージが残ります。" },
+	{ "Little free space on %1: %2 free, about %3 needed.",
+		"Poco spazio libero su %1: %2 liberi, ne servono circa %3.",
+		"%1에 빈 공간이 적습니다: %2 남음, 약 %3 필요.",
+		"%1 の空き容量が少なくなっています: 空き %2、必要なのは約 %3 です。" },
+	{ "It should fit, but the disk will be nearly full afterwards. Making "
+		"room first is safer.",
+		"Dovrebbe starci, ma poi il disco sarà quasi pieno. È più sicuro "
+		"liberare spazio prima.",
+		"들어가기는 하겠지만 그 뒤 디스크가 거의 가득 찹니다. 먼저 공간을 "
+		"확보하는 편이 안전합니다.",
+		"収まるはずですが、その後ディスクはほぼいっぱいになります。先に空きを"
+		"作るほうが安全です。" },
+	{ "Downloads cannot be saved in %1.",
+		"Non è possibile salvare i download in %1.",
+		"%1에 다운로드를 저장할 수 없습니다.",
+		"%1 にダウンロードを保存できません。" },
+	{ "The folder is not writable, or the disk is read-only.",
+		"La cartella non è scrivibile, oppure il disco è di sola lettura.",
+		"폴더에 쓸 수 없거나 디스크가 읽기 전용입니다.",
+		"フォルダーに書き込めないか、ディスクが読み取り専用です。" },
+	{ "The list of trusted certificates (%1) is missing, so no secure "
+		"download can be checked.",
+		"Manca l'elenco dei certificati attendibili (%1), quindi nessun "
+		"download sicuro può essere verificato.",
+		"신뢰하는 인증서 목록(%1)이 없어 보안 다운로드를 확인할 수 없습니다.",
+		"信頼する証明書の一覧 (%1) がないため、安全なダウンロードを確認"
+		"できません。" },
+	{ "Reinstall the ca_root_certificates package.",
+		"Reinstalla il pacchetto ca_root_certificates.",
+		"ca_root_certificates 패키지를 다시 설치하십시오.",
+		"ca_root_certificates パッケージを再インストールしてください。" },
+	{ "The clock says %1.", "L'orologio segna %1.",
+		"시계가 %1을(를) 가리키고 있습니다.", "時計が %1 になっています。" },
+	{ "Secure connections fail while the date is wrong. Set it in Time "
+		"preferences.",
+		"Le connessioni sicure falliscono finché la data è sbagliata. "
+		"Impostala nelle preferenze Ora.",
+		"날짜가 틀리면 보안 연결이 실패합니다. 시간 설정에서 맞추십시오.",
+		"日付が間違っていると安全な接続は失敗します。「時刻」の設定で直して"
+		"ください。" },
+	{ "This computer is not connected to a network, so the package cannot "
+		"be downloaded.",
+		"Questo computer non è connesso a una rete, quindi il pacchetto non "
+		"può essere scaricato.",
+		"이 컴퓨터가 네트워크에 연결되어 있지 않아 패키지를 내려받을 수 "
+		"없습니다.",
+		"このコンピューターはネットワークにつながっていないため、パッケージを"
+		"ダウンロードできません。" },
+	{ "Connect in Network preferences (or join a Wi-Fi network), then try "
+		"again.",
+		"Connettiti nelle preferenze di Rete (o a una rete Wi-Fi), poi "
+		"riprova.",
+		"네트워크 설정에서 연결하거나 Wi-Fi 네트워크에 접속한 뒤 다시 "
+		"시도하십시오.",
+		"「ネットワーク」の設定で接続するか Wi-Fi ネットワークに参加してから、"
+		"もう一度試してください。" },
+	{ "This computer is not connected to a network, so pkgman cannot "
+		"download anything the package needs.",
+		"Questo computer non è connesso a una rete, quindi pkgman non può "
+		"scaricare nulla di ciò che serve al pacchetto.",
+		"이 컴퓨터가 네트워크에 연결되어 있지 않아 pkgman이 패키지에 필요한 "
+		"것을 내려받을 수 없습니다.",
+		"このコンピューターはネットワークにつながっていないため、pkgman は"
+		"パッケージに必要なものをダウンロードできません。" },
+	{ "A package that needs nothing new still installs. Otherwise connect "
+		"in Network preferences first.",
+		"Un pacchetto che non richiede nulla di nuovo si installa comunque. "
+		"Altrimenti connettiti prima nelle preferenze di Rete.",
+		"새로 필요한 것이 없는 패키지는 그래도 설치됩니다. 그렇지 않다면 먼저 "
+		"네트워크 설정에서 연결하십시오.",
+		"新しく必要なものがないパッケージならインストールできます。そうで"
+		"なければ、先に「ネットワーク」の設定で接続してください。" },
+	{ "%1 cannot be found: its name does not resolve (DNS).",
+		"%1 non si trova: il nome non viene risolto (DNS).",
+		"%1을(를) 찾을 수 없습니다: 이름을 주소로 바꾸지 못합니다(DNS).",
+		"%1 が見つかりません: 名前を解決できません (DNS)。" },
+	{ "%1 cannot be found: no DNS server is set.",
+		"%1 non si trova: non è impostato alcun server DNS.",
+		"%1을(를) 찾을 수 없습니다: DNS 서버가 설정되어 있지 않습니다.",
+		"%1 が見つかりません: DNS サーバーが設定されていません。" },
+	{ "%1 cannot be reached: there is no route to it.",
+		"%1 non è raggiungibile: non c'è un percorso verso di esso.",
+		"%1에 닿을 수 없습니다: 가는 경로가 없습니다.",
+		"%1 に到達できません: そこへの経路がありません。" },
+	{ "%1 refused the connection.", "%1 ha rifiutato la connessione.",
+		"%1이(가) 연결을 거부했습니다.", "%1 が接続を拒否しました。" },
+	{ "%1 did not answer within %2 seconds.",
+		"%1 non ha risposto entro %2 secondi.",
+		"%1이(가) %2초 안에 응답하지 않았습니다.",
+		"%1 が %2 秒以内に応答しませんでした。" },
+	{ "The certificate of %1 is not accepted.",
+		"Il certificato di %1 non è accettato.",
+		"%1의 인증서를 받아들일 수 없습니다.",
+		"%1 の証明書を受け入れられません。" },
+	{ "%1 answered with a server error (%2).",
+		"%1 ha risposto con un errore del server (%2).",
+		"%1이(가) 서버 오류(%2)로 응답했습니다.",
+		"%1 がサーバーエラー (%2) を返しました。" },
+	{ "%1 answers, but has no repository data at %2.",
+		"%1 risponde, ma non ha dati di repository in %2.",
+		"%1은(는) 응답하지만 %2에 저장소 데이터가 없습니다.",
+		"%1 は応答しますが、%2 にリポジトリのデータがありません。" },
+	{ "The network is up, but names do not resolve. Check the DNS servers in "
+		"Network preferences, or reconnect so they are set again.",
+		"La rete funziona, ma i nomi non vengono risolti. Controlla i server "
+		"DNS nelle preferenze di Rete, o riconnettiti perché vengano "
+		"reimpostati.",
+		"네트워크는 연결되어 있지만 이름을 주소로 바꾸지 못합니다. 네트워크 "
+		"설정에서 DNS 서버를 확인하거나, 다시 연결해 새로 설정되게 하십시오.",
+		"ネットワークはつながっていますが、名前を解決できません。「ネット"
+		"ワーク」の設定で DNS サーバーを確認するか、接続し直して設定し直して"
+		"ください。" },
+	{ "Set a DNS server in Network preferences, or reconnect so DHCP sets "
+		"one.",
+		"Imposta un server DNS nelle preferenze di Rete, o riconnettiti perché "
+		"lo imposti il DHCP.",
+		"네트워크 설정에서 DNS 서버를 지정하거나, 다시 연결해 DHCP가 설정하게 "
+		"하십시오.",
+		"「ネットワーク」の設定で DNS サーバーを指定するか、接続し直して DHCP "
+		"に設定させてください。" },
+	{ "Check the connection (cable or Wi-Fi) and the gateway in Network "
+		"preferences.",
+		"Controlla la connessione (cavo o Wi-Fi) e il gateway nelle "
+		"preferenze di Rete.",
+		"연결(케이블 또는 Wi-Fi)과 네트워크 설정의 게이트웨이를 "
+		"확인하십시오.",
+		"接続 (ケーブルまたは Wi-Fi) と「ネットワーク」の設定のゲートウェイを"
+		"確認してください。" },
+	{ "The server may be down, or a firewall or proxy blocks it. Try again "
+		"later.",
+		"Il server potrebbe essere fuori servizio, o un firewall o un proxy lo "
+		"blocca. Riprova più tardi.",
+		"서버가 멈췄거나 방화벽이나 프록시가 막고 있을 수 있습니다. 나중에 다시 "
+		"시도하십시오.",
+		"サーバーが止まっているか、ファイアウォールやプロキシが遮っている"
+		"可能性があります。後でもう一度試してください。" },
+	{ "Check the date and time in Time preferences: a wrong clock is the "
+		"usual cause.",
+		"Controlla data e ora nelle preferenze Ora: di solito la causa è un "
+		"orologio sbagliato.",
+		"시간 설정에서 날짜와 시각을 확인하십시오. 대개 시계가 틀린 것이 "
+		"원인입니다.",
+		"「時刻」の設定で日付と時刻を確認してください。たいていは時計の"
+		"ずれが原因です。" },
+	{ "The trouble is on the server's side. Try again later.",
+		"Il problema è dalla parte del server. Riprova più tardi.",
+		"서버 쪽 문제입니다. 나중에 다시 시도하십시오.",
+		"サーバー側の問題です。後でもう一度試してください。" },
+	{ "The repository's address may be wrong or out of date: check it with "
+		"\"pkgman list-repos\".",
+		"L'indirizzo del repository potrebbe essere sbagliato o non più "
+		"valido: controllalo con \"pkgman list-repos\".",
+		"저장소 주소가 틀렸거나 오래되었을 수 있습니다. \"pkgman list-repos\""
+		"로 확인하십시오.",
+		"リポジトリのアドレスが間違っているか古い可能性があります。"
+		"\"pkgman list-repos\" で確認してください。" },
+	{ "Try again later. If it keeps happening, something on the way "
+		"interferes with the connection.",
+		"Riprova più tardi. Se continua a succedere, qualcosa lungo il "
+		"percorso disturba la connessione.",
+		"나중에 다시 시도하십시오. 계속 그렇다면 중간의 무언가가 연결을 "
+		"방해하고 있습니다.",
+		"後でもう一度試してください。何度も起きる場合は、途中の何かが接続を"
+		"妨げています。" },
+	{ "The package cannot be downloaded.",
+		"Il pacchetto non può essere scaricato.",
+		"패키지를 내려받을 수 없습니다.",
+		"パッケージをダウンロードできません。" },
+	{ "pkgman cannot download from the repository %1 now.",
+		"Ora pkgman non può scaricare dal repository %1.",
+		"pkgman이 지금은 저장소 %1에서 내려받을 수 없습니다.",
+		"pkgman は今リポジトリ %1 からダウンロードできません。" },
+	{ "The signed repository's list cannot be checked, so its packages "
+		"count as unsigned.",
+		"L'elenco del repository firmato non può essere verificato, quindi i "
+		"suoi pacchetti contano come non firmati.",
+		"서명된 저장소의 목록을 확인할 수 없어 그 패키지는 서명되지 않은 "
+		"것으로 취급됩니다.",
+		"署名付きリポジトリの一覧を確認できないため、そのパッケージは署名"
+		"なしとして扱われます。" },
+	{ "Packages pkgman will download from the repositories: %1 (%2).",
+		"Pacchetti che pkgman scaricherà dai repository: %1 (%2).",
+		"pkgman이 저장소에서 내려받을 패키지: %1개(%2).",
+		"pkgman がリポジトリからダウンロードするパッケージ: %1 個 (%2)。" },
+	{ "Size not known for %1 of them.",
+		"Per %1 di essi la dimensione non è nota.",
+		"그중 %1개는 크기를 알 수 없습니다.",
+		"そのうち %1 個はサイズがわかりません。" },
 };
 
 

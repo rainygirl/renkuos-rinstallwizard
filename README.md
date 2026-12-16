@@ -22,6 +22,7 @@ The window speaks English, Italian, Korean and Japanese, following the first of 
 
 Before pkgman is asked to change anything, R InstallWizard shows the package's name, version, architecture, vendor and requirements, the file's SHA-256 and where it came from, and checks:
 
+- **The system first.** Before anything is downloaded or installed, a system check looks at what would make the install fail, the way R AppMarket's System check does, and says what is wrong and what to do about it: free space on the volumes the packages go to (and, once pkgman has a plan, for what it will download), a package change still unfinished in `packages/administrative` (restart first) or another package tool at work, `package_daemon` not running, the clock, and whether the network, the configured repositories and the download site answer, telling a missing network, a DNS failure, a server that does not answer and a server error apart. Warnings can be passed with **Install anyway**; problems stop the install before anything changes. When all is well it is one line in the log.
 - **The signed repository.** It downloads `SHA256SUMS` and `SHA256SUMS.sig` from pkgman.rainygirl.com (the repository for the package's architecture) and checks the Ed25519 signature with the keys built into the app. If the list names this package (its name, version and architecture) with this file's SHA-256, the package shows as **matching the signed repository**, whoever handed you the file. The signing key's SHA-256 fingerprint (of its DER form) is
 
   `1d8a1481ca875e514d02c9ee36f1e95c3dadaa82e7505eef8aaae8208ce2b323`
@@ -63,7 +64,7 @@ make                # x86_64, arm64
 setarch x86 make    # 32-bit x86_gcc2 systems
 ```
 
-Cross-building from another system is described in `tools/cross-build.sh`, packaging in `tools/make-hpkg.sh`. The safety checks have host tests: `tests/run-host-tests.sh` (needs OpenSSL 3 and curl).
+Cross-building from another system is described in `tools/cross-build.sh`, packaging in `tools/make-hpkg.sh`. The safety checks and the system check have host tests: `tests/run-host-tests.sh` (needs OpenSSL 3 and curl).
 
 ## License
 

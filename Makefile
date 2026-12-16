@@ -16,9 +16,11 @@ SRCS = \
 	src/MainWindow.cpp \
 	src/MakePackageWindow.cpp \
 	src/PackageTools.cpp \
+	src/Preflight.cpp \
 	src/Safety.cpp \
 	src/Settings.cpp \
-	src/Strings.cpp
+	src/Strings.cpp \
+	src/SystemCheck.cpp
 
 RDEFS = src/app.rdef
 RSRCS =

@@ -29,6 +29,25 @@ bool GetString(const std::string& url,
 	const std::vector<std::string>& headers, std::string& body, int& status,
 	std::string& error);
 
+// Why a request failed before an HTTP answer came.
+enum Failure {
+	kFailNone,
+	kFailName,			// the host name did not resolve
+	kFailUnreachable,	// no route to the host
+	kFailRefused,
+	kFailTimeout,		// no connection or no answer in time
+	kFailCertificate,	// the server's certificate is not trusted
+	kFailSecure,		// the TLS handshake failed otherwise
+	kFailProtocol		// not HTTP, cut off, too many redirects
+};
+
+// A HEAD request with its own timeout (microseconds) for connecting and for
+// each read, following redirects. True when an HTTP answer came: status, and
+// the Content-Length in length (-1 when not given). False with failure and
+// error set otherwise.
+bool Head(const std::string& url, long long timeout, int& status,
+	long long& length, Failure& failure, std::string& error);
+
 // The body into a file; false unless the final status is 2xx.
 bool GetFile(const std::string& url, const std::string& path,
 	const ProgressFunc& progress, std::string& error);

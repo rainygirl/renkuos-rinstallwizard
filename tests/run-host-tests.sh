@@ -2,7 +2,8 @@
 # Builds tests/safety_test.cpp with the host compiler against the host's
 # OpenSSL (3 or later: Ed25519) and runs it, also against files downloaded
 # from one live repository of pkgman.rainygirl.com (default x86_gcc2); then
-# checks that every string the app shows has its translations.
+# runs the system check's decisions (tests/preflight_test.cpp) and checks
+# that every string the app shows has its translations.
 #
 #   tests/run-host-tests.sh [arm64|x86_64|x86_gcc2]
 #
@@ -47,4 +48,7 @@ echo "repository $BASE, package $PKG"
 c++ -std=c++17 -Wall -Wextra -iquote "$HERE/src" -o "$W/wrap_test" \
 	"$HERE/tests/wrap_test.cpp"
 "$W/wrap_test"
+c++ -std=c++17 -Wall -Wextra -iquote "$HERE/src" -o "$W/preflight_test" \
+	"$HERE/tests/preflight_test.cpp" "$HERE/src/Preflight.cpp"
+"$W/preflight_test"
 python3 -I "$HERE/tests/check-strings.py"
