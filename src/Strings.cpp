@@ -678,18 +678,6 @@ const Translation kTranslations[] = {
 		"있습니다.",
 		"終わるまで待ってください。パッケージ変更を同時に二つ行うと失敗する"
 		"ことがあります。" },
-	{ "Not enough free space on %1: %2 free, about %3 needed.",
-		"Spazio libero insufficiente su %1: %2 liberi, ne servono circa %3.",
-		"%1에 빈 공간이 부족합니다: %2 남음, 약 %3 필요.",
-		"%1 の空き容量が足りません: 空き %2、必要なのは約 %3 です。" },
-	{ "Make room first (empty the Trash, remove downloads you no longer "
-		"need). A full disk leaves half-written packages behind.",
-		"Prima libera spazio (svuota il Cestino, elimina i download che non "
-		"servono più). Un disco pieno lascia pacchetti scritti a metà.",
-		"먼저 공간을 확보하십시오(휴지통 비우기, 필요 없는 다운로드 삭제). "
-		"디스크가 가득 차면 반쯤 기록된 패키지가 남습니다.",
-		"先に空きを作ってください (ゴミ箱を空にする、不要なダウンロードを"
-		"消す)。ディスクがいっぱいだと書きかけのパッケージが残ります。" },
 	{ "Little free space on %1: %2 free, about %3 needed.",
 		"Poco spazio libero su %1: %2 liberi, ne servono circa %3.",
 		"%1에 빈 공간이 적습니다: %2 남음, 약 %3 필요.",
@@ -878,6 +866,196 @@ const Translation kTranslations[] = {
 		"Per %1 di essi la dimensione non è nota.",
 		"그중 %1개는 크기를 알 수 없습니다.",
 		"そのうち %1 個はサイズがわかりません。" },
+	// Pre-install check: space for the download, will it run here (1.4.0)
+	{ "%1 does not work with this system build: it requires %2.",
+		"%1 non funziona con questa build del sistema: richiede %2.",
+		"%1은(는) 이 시스템 빌드에서 동작하지 않습니다: %2을(를) 요구합니다.",
+		"%1 はこのシステムのビルドでは動きません: %2 が必要です。" },
+	{ "%1 is built for one particular system build, %2 (it requires "
+		"%3).",
+		"%1 è compilato per una sola build del sistema, %2 (richiede %3).",
+		"%1은(는) 특정 시스템 빌드 %2 전용으로 만들어졌습니다(%3 요구).",
+		"%1 は特定のシステムビルド %2 専用に作られています (%3 が必要)。" },
+	{ "%1 needs %2, which this system does not have.",
+		"%1 richiede %2, che questo sistema non ha.",
+		"%1에는 %2이(가) 필요한데, 이 시스템에는 없습니다.",
+		"%1 には %2 が必要ですが、このシステムにはありません。" },
+	{ "%1 needs a newer system: it requires %2.",
+		"%1 richiede un sistema più recente: %2.",
+		"%1에는 더 새로운 시스템이 필요합니다: %2을(를) 요구합니다.",
+		"%1 にはもっと新しいシステムが必要です: %2 が必要です。" },
+	{ "About %1 is needed (a safety margin included), and %2 is free: "
+		"%3 short.",
+		"Servono circa %1 (margine di sicurezza compreso) e ne sono "
+		"liberi %2: mancano %3.",
+		"약 %1이(가) 필요하고(여유분 포함) 빈 공간은 %2이므로 %3이(가) 부족합니다.",
+		"約 %1 が必要で (安全のための余裕を含む)、空きは %2 です: %3 足りません。" },
+	{ "Download size: %1.",
+		"Dimensione del download: %1.",
+		"다운로드 크기: %1.",
+		"ダウンロードのサイズ: %1。" },
+	{ "Download that one",
+		"Scarica quello",
+		"그것을 다운로드",
+		"そちらをダウンロード" },
+	{ "Drivers and other parts of the system like this one work only on "
+		"the build they were made for; on another one the computer may "
+		"not even start. Get the version of the package made for this "
+		"build (ask its author, or look where it came from), or update "
+		"the system to that build if it is offered for this computer.",
+		"Driver e altre parti del sistema come questa funzionano solo "
+		"sulla build per cui sono stati fatti; su un'altra il computer "
+		"potrebbe non avviarsi nemmeno. Procurati la versione del "
+		"pacchetto fatta per questa build (chiedi all'autore o guarda da "
+		"dove viene), oppure aggiorna il sistema a quella build se è "
+		"disponibile per questo computer.",
+		"이런 드라이버나 시스템 구성 요소는 만들어진 빌드에서만 동작하며, 다른 빌드에서는 컴퓨터가 아예 시작되지 않을 수도 "
+		"있습니다. 이 빌드용으로 만든 패키지 버전을 구하거나(제작자에게 문의하거나 받은 곳을 확인), 이 컴퓨터에 그 "
+		"빌드가 제공된다면 시스템을 그 빌드로 업데이트하십시오.",
+		"このようなドライバーやシステムの部品は、作られたビルドの上でしか動きません。別のビルドではコンピューターが起動しなくなることもあります。このビルド用に作られたパッケージを入手する "
+		"(作者に尋ねるか入手元を確認する) "
+		"か、このコンピューター向けにそのビルドが提供されているならシステムをそのビルドに更新してください。" },
+	{ "Free at least %1 on %2 (empty the Trash, delete downloads and "
+		"packages you no longer need).",
+		"Libera almeno %1 su %2 (svuota il Cestino, elimina i download e "
+		"i pacchetti che non servono più).",
+		"%2에서 최소 %1을(를) 확보하십시오(휴지통 비우기, 필요 없는 다운로드와 패키지 삭제).",
+		"%2 で少なくとも %1 を空けてください (ゴミ箱を空にする、不要なダウンロードやパッケージを消す)。" },
+	{ "Install that one",
+		"Installa quello",
+		"그것을 설치",
+		"そちらをインストール" },
+	{ "Install the package of the program itself (the one without "
+		"_source in its name).",
+		"Installa il pacchetto del programma stesso (quello senza _source "
+		"nel nome).",
+		"프로그램 자체의 패키지(이름에 _source가 없는 것)를 설치하십시오.",
+		"プログラム本体のパッケージ (名前に _source がないもの) をインストールしてください。" },
+	{ "Installed %1.",
+		"%1 installato.",
+		"%1을(를) 설치했습니다.",
+		"%1 をインストールしました。" },
+	{ "It is made for another kind of Haiku system. Look for the "
+		"package made for %1.",
+		"È fatto per un altro tipo di sistema Haiku. Cerca il pacchetto "
+		"fatto per %1.",
+		"다른 종류의 Haiku 시스템용입니다. %1용으로 만든 패키지를 찾으십시오.",
+		"別の種類の Haiku システム用です。%1 用に作られたパッケージを探してください。" },
+	{ "It needs a 32-bit gcc2 hybrid system with the x86 secondary "
+		"architecture (haiku_x86). Look for the package made for %1.",
+		"Richiede un sistema ibrido gcc2 a 32 bit con l'architettura "
+		"secondaria x86 (haiku_x86). Cerca il pacchetto fatto per %1.",
+		"x86 보조 아키텍처(haiku_x86)가 있는 32비트 gcc2 하이브리드 시스템이 필요합니다. %1용으로 만든 "
+		"패키지를 찾으십시오.",
+		"x86 セカンダリアーキテクチャ (haiku_x86) のある 32 ビット gcc2 ハイブリッドシステムが必要です。%1 "
+		"用に作られたパッケージを探してください。" },
+	{ "Look for a newer version of the package, made for this system.",
+		"Cerca una versione più recente del pacchetto, fatta per questo "
+		"sistema.",
+		"이 시스템용으로 만든 더 새로운 버전의 패키지를 찾으십시오.",
+		"このシステム用に作られた、新しいバージョンのパッケージを探してください。" },
+	{ "Looking for a version of %1 made for this system ...",
+		"Cerco una versione di %1 fatta per questo sistema ...",
+		"이 시스템용 %1 버전을 찾는 중입니다 ...",
+		"このシステム用の %1 を探しています ..." },
+	{ "Looking for the package made for this computer ...",
+		"Cerco il pacchetto fatto per questo computer ...",
+		"이 컴퓨터용 패키지를 찾는 중입니다 ...",
+		"このコンピューター用のパッケージを探しています ..." },
+	{ "No configured repository has a version of %1 for this system.",
+		"Nessun repository configurato ha una versione di %1 per questo "
+		"sistema.",
+		"설정된 저장소 중에 이 시스템용 %1 버전이 있는 곳이 없습니다.",
+		"設定されたリポジトリには、このシステム用の %1 がありません。" },
+	{ "Not enough free space on %1 for the download and the install.",
+		"Spazio libero insufficiente su %1 per il download e "
+		"l'installazione.",
+		"%1에 다운로드와 설치에 필요한 빈 공간이 부족합니다.",
+		"%1 にはダウンロードとインストールに必要な空き容量がありません。" },
+	{ "Not enough free space on %1 for the download.",
+		"Spazio libero insufficiente su %1 per il download.",
+		"%1에 다운로드에 필요한 빈 공간이 부족합니다.",
+		"%1 にはダウンロードに必要な空き容量がありません。" },
+	{ "Not enough free space on %1 for the install.",
+		"Spazio libero insufficiente su %1 per l'installazione.",
+		"%1에 설치에 필요한 빈 공간이 부족합니다.",
+		"%1 にはインストールに必要な空き容量がありません。" },
+	{ "Nothing was downloaded.",
+		"Non è stato scaricato nulla.",
+		"아무것도 다운로드하지 않았습니다.",
+		"何もダウンロードしていません。" },
+	{ "Or connect or mount another volume with room: the download then "
+		"goes there by itself.",
+		"Oppure collega o monta un altro volume con spazio: il download "
+		"andrà lì da solo.",
+		"또는 공간이 있는 다른 볼륨을 연결하거나 마운트하십시오. 그러면 다운로드가 자동으로 그곳에 저장됩니다.",
+		"または空きのある別のボリュームを接続かマウントしてください。ダウンロードは自動的にそちらに保存されます。" },
+	{ "Or make the volume bigger (a larger partition, or a larger "
+		"virtual disk in a virtual machine). A full disk leaves "
+		"half-written packages behind.",
+		"Oppure ingrandisci il volume (una partizione più grande, o un "
+		"disco virtuale più grande in una macchina virtuale). Un disco "
+		"pieno lascia pacchetti scritti a metà.",
+		"또는 볼륨을 키우십시오(더 큰 파티션, 가상 머신이라면 더 큰 가상 디스크). 디스크가 가득 차면 반쯤 기록된 "
+		"패키지가 남습니다.",
+		"またはボリュームを大きくしてください "
+		"(大きなパーティション、仮想マシンなら大きな仮想ディスク)。ディスクがいっぱいだと書きかけのパッケージが残ります。" },
+	{ "Programs are built for one kind of processor. Look for the "
+		"package made for %1 (its file name ends in -%1.hpkg or "
+		"-any.hpkg).",
+		"I programmi sono compilati per un solo tipo di processore. Cerca "
+		"il pacchetto fatto per %1 (il nome del file finisce con -%1.hpkg "
+		"o -any.hpkg).",
+		"프로그램은 한 종류의 프로세서용으로 빌드됩니다. %1용으로 만든 패키지를 찾으십시오(파일 이름이 -%1.hpkg "
+		"또는 -any.hpkg로 끝납니다).",
+		"プログラムは一種類のプロセッサー用にビルドされます。%1 用に作られたパッケージを探してください (ファイル名が "
+		"-%1.hpkg か -any.hpkg で終わるもの)。" },
+	{ "The repository %1 has %2, made for this system.",
+		"Il repository %1 ha %2, fatto per questo sistema.",
+		"저장소 %1에 이 시스템용 %2이(가) 있습니다.",
+		"リポジトリ %1 に、このシステム用の %2 があります。" },
+	{ "The repository %1 has %2, made for this system. Install that one "
+		"instead?",
+		"Il repository %1 ha %2, fatto per questo sistema. Installare "
+		"quello al suo posto?",
+		"저장소 %1에 이 시스템용 %2이(가) 있습니다. 대신 그것을 설치하시겠습니까?",
+		"リポジトリ %1 に、このシステム用の %2 があります。代わりにそちらをインストールしますか?" },
+	{ "The same place has %1, made for this computer. Download that one "
+		"instead?",
+		"Nello stesso posto c'è %1, fatto per questo computer. Scaricare "
+		"quello al suo posto?",
+		"같은 곳에 이 컴퓨터용 %1이(가) 있습니다. 대신 그것을 다운로드하시겠습니까?",
+		"同じ場所に、このコンピューター用の %1 があります。代わりにそちらをダウンロードしますか?" },
+	{ "The size of the download is not known yet; the free space is "
+		"checked again once it has arrived.",
+		"La dimensione del download non è ancora nota; lo spazio libero "
+		"viene ricontrollato quando è arrivato.",
+		"다운로드 크기를 아직 알 수 없습니다. 다운로드가 끝나면 빈 공간을 다시 확인합니다.",
+		"ダウンロードのサイズはまだわかりません。届いてから空き容量をもう一度確認します。" },
+	{ "There is not enough room for the download in %1, so it is saved "
+		"on %2 instead (and deleted after the install).",
+		"In %1 non c'è spazio sufficiente per il download, quindi viene "
+		"salvato su %2 (e cancellato dopo l'installazione).",
+		"%1에는 다운로드할 공간이 부족하여 대신 %2에 저장합니다(설치 후 삭제합니다).",
+		"%1 にはダウンロードする空きがないため、代わりに %2 に保存します (インストール後に削除します)。" },
+	{ "This package is built for %1, a secondary architecture this "
+		"system does not have.",
+		"Questo pacchetto è compilato per %1, un'architettura secondaria "
+		"che questo sistema non ha.",
+		"이 패키지는 이 시스템에 없는 보조 아키텍처 %1용으로 빌드되었습니다.",
+		"このパッケージは、このシステムにないセカンダリアーキテクチャ %1 用にビルドされています。" },
+	{ "This system is %1.",
+		"Questo sistema è %1.",
+		"이 시스템은 %1입니다.",
+		"このシステムは %1 です。" },
+	{ "Update the system first (SoftwareUpdater, or \"pkgman "
+		"full-sync\" in Terminal), restart, then try again.",
+		"Prima aggiorna il sistema (SoftwareUpdater, o \"pkgman "
+		"full-sync\" nel Terminale), riavvia, poi riprova.",
+		"먼저 시스템을 업데이트하고(SoftwareUpdater 또는 터미널에서 \"pkgman full-sync\") 다시 "
+		"시작한 다음 다시 시도하십시오.",
+		"先にシステムを更新し (SoftwareUpdater、またはターミナルで \"pkgman "
+		"full-sync\")、再起動してからもう一度試してください。" },
 };
 
 

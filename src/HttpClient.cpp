@@ -316,7 +316,7 @@ Exchange(const std::string& startUrl, const std::vector<std::string>& headers,
 
 		std::string request = "GET " + url.path + " HTTP/1.1\r\n"
 			"Host: " + url.host + "\r\n"
-			"User-Agent: RInstallWizard/1.3 (Haiku)\r\n"
+			"User-Agent: RInstallWizard/1.4 (Haiku)\r\n"
 			"Accept-Encoding: identity\r\n"
 			"Connection: close\r\n";
 		for (size_t i = 0; i < headers.size(); i++)
@@ -462,7 +462,7 @@ Head(const std::string& startUrl, long long timeout, int& status,
 			return false;
 		std::string request = "HEAD " + url.path + " HTTP/1.1\r\n"
 			"Host: " + url.host + "\r\n"
-			"User-Agent: RInstallWizard/1.3 (Haiku)\r\n"
+			"User-Agent: RInstallWizard/1.4 (Haiku)\r\n"
 			"Accept-Encoding: identity\r\n"
 			"Connection: close\r\n\r\n";
 		if (!c.Write(request)) {

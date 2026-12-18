@@ -43,6 +43,26 @@ std::vector<CheckItem> RunSystemCheck(const SystemCheckRequest& request);
 std::vector<CheckItem> CheckFreeSpace(long long bytes,
 	const std::vector<std::string>& paths);
 
+// Before a download: room for the download in downloadDirectory and for
+// the install (pkgman's copy) on the volumes of both install locations,
+// with a margin; a size below 0 is not known. When the download alone does
+// not fit and another volume can take it, downloadDirectory is changed to a
+// folder there and *moved says so (the install may still be short).
+std::vector<CheckItem> CheckDownloadSpace(long long downloadBytes,
+	long long installBytes, std::string& downloadDirectory, bool* moved,
+	std::string* movedTo);
+
+// Whether the package can run on this system: its architecture, and what
+// it requires of the system package itself ("haiku == <build>" for
+// drivers made for one build). Empty when nothing is wrong.
+std::vector<CheckItem> CheckCompatibility(const PackageInfo& info);
+
+// What a configured repository offers under that name that pkgman would
+// install here (it only picks what fits this system), from pkgman's plan.
+// False when there is none, or nothing would change.
+bool FindRepositoryVersion(const std::string& name, std::string& version,
+	std::string& repository);
+
 // What pkgman's plan would download from the repositories, how much that
 // is (asked of the repositories with HEAD requests), and whether it fits on
 // the target's volume together with localBytes. summary gets a line for the

@@ -326,11 +326,116 @@ LogDetails(const Reporter& reporter, const CheckedPackage& package)
 }
 
 
+bool CheckPlan(const Reporter& reporter, const std::vector<std::string>& paths,
+	const std::vector<std::string>& names, InstallTarget target,
+	bool* nothingToDo, std::vector<std::string>* changes);
+
+
+// Installs a package by name from the configured repositories, the way
+// pkgman finds it: asks who gets it, checks pkgman's plan and the space,
+// installs. True when it was installed.
+bool
+InstallFromRepository(const Reporter& reporter, const std::string& name,
+	const std::string& version, const std::string& repository)
+{
+	std::string what = name + " " + version + "\n" + TF("From: %1",
+		repository) + "\n";
+	int32 choice = Ask(TF("Install this?\n\n%1\nWho should get it?", what),
+		T("Cancel"), T("Only me"), T("Everyone"));
+	if (choice != 1 && choice != 2) {
+		reporter.Log(T("Cancelled."));
+		return false;
+	}
+	InstallTarget target = choice == 1 ? kInstallHome : kInstallSystem;
+	std::vector<std::string> names(1, name);
+	bool nothingToDo = false;
+	std::vector<std::string> changes;
+	if (!CheckPlan(reporter, names, names, target, &nothingToDo, &changes))
+		return false;
+	if (nothingToDo)
+		return true;
+	reporter.Progress(0, -1, T("Checking the system ..."));
+	std::string summary;
+	std::vector<CheckItem> items = CheckPlanDownloads(changes, target, 0,
+		summary);
+	if (!summary.empty())
+		reporter.Log(summary);
+	reporter.Progress(0, 0, "");
+	if (!ConfirmChecks(reporter, items, true))
+		return false;
+	reporter.Progress(0, -1, T("Installing ..."));
+	std::string error;
+	if (!InstallPackages(names, target, reporter.Logger(), error)) {
+		reporter.Log(error);
+		reporter.Progress(0, 0, "");
+		Tell(error, B_STOP_ALERT);
+		return false;
+	}
+	reporter.Progress(0, 0, "");
+	reporter.Log(T("Installed."));
+	Tell(TF("Installed %1.", name + " " + version));
+	return true;
+}
+
+
+// Whether the package can run on this system (its architecture, and what
+// it requires of the system build). If not, says why and what to do; when
+// a configured repository has a version of it that fits, offers that one
+// (*replaced when it was installed).
+bool
+CheckCompatible(const Reporter& reporter, const PackageInfo& info,
+	bool* replaced)
+{
+	std::vector<CheckItem> items = CheckCompatibility(info);
+	if (items.empty())
+		return true;
+	std::string text;
+	for (size_t i = 0; i < items.size(); i++) {
+		reporter.Log(TF("Problem: %1", items[i].text));
+		reporter.Log("  ->\xC2\xA0" + items[i].fix);
+		text += items[i].text + "\n\n" + items[i].fix + "\n\n";
+	}
+	text = TF("%1 cannot be installed here.\n\n%2", info.name + " "
+		+ info.version, text);
+
+	// pkgman picks only what fits this system: does a repository have it?
+	std::string version, repository;
+	reporter.Progress(0, -1, TF("Looking for a version of %1 made for this "
+		"system ...", info.name));
+	bool found = FindRepositoryVersion(info.name, version, repository)
+		&& version != info.version;
+	reporter.Progress(0, 0, "");
+	if (!found) {
+		reporter.Log(TF("No configured repository has a version of %1 for "
+			"this system.", info.name));
+		reporter.Log(T("Nothing was changed."));
+		Tell(text + T("Nothing was changed."), B_STOP_ALERT);
+		return false;
+	}
+	reporter.Log(TF("The repository %1 has %2, made for this system.",
+		repository, info.name + " " + version));
+	int32 choice = Ask(text + TF("The repository %1 has %2, made for this "
+		"system. Install that one instead?", repository, info.name + " "
+		+ version), T("Cancel"), T("Install that one"), NULL,
+		B_WARNING_ALERT);
+	if (choice != 1) {
+		reporter.Log(T("Cancelled."));
+		return false;
+	}
+	if (replaced != NULL)
+		*replaced = InstallFromRepository(reporter, info.name, version,
+			repository);
+	return false;
+}
+
+
 // Reads, checks and describes one package. False (after telling the user)
-// when it cannot or must not be installed.
+// when it cannot or must not be installed; *replaced when a version from a
+// repository was installed in its place.
 bool
 CheckPackage(const Reporter& reporter, const Candidate& candidate,
-	std::map<std::string, SignedList>& lists, CheckedPackage& package)
+	std::map<std::string, SignedList>& lists, CheckedPackage& package,
+	bool* replaced)
 {
 	package = CheckedPackage();
 	package.candidate = candidate;
@@ -341,13 +446,8 @@ CheckPackage(const Reporter& reporter, const Candidate& candidate,
 		return false;
 	}
 	const PackageInfo& info = package.info;
-	std::string problem = ArchitectureProblem(info.architecture);
-	if (!problem.empty()) {
-		reporter.Log(info.name + ": " + problem);
-		Tell(TF("%1 cannot be installed here.\n\n%2", info.name, problem),
-			B_STOP_ALERT);
+	if (!CheckCompatible(reporter, info, replaced))
 		return false;
-	}
 	package.sha256 = Sha256OfFile(candidate.path);
 	if (package.sha256.empty()) {
 		error = TF("%1 is not a package Haiku can read.",
@@ -500,8 +600,9 @@ InstallFlow(const Reporter& reporter, const std::vector<Candidate>& candidates,
 	std::map<std::string, SignedList> lists;
 	for (size_t i = 0; i < candidates.size(); i++) {
 		CheckedPackage package;
-		if (!CheckPackage(reporter, candidates[i], lists, package))
-			return false;
+		bool replaced = false;
+		if (!CheckPackage(reporter, candidates[i], lists, package, &replaced))
+			return replaced;
 		packages.push_back(package);
 	}
 	if (packages.empty())
@@ -803,6 +904,126 @@ DownloadPackage(const Reporter& reporter, const RemotePackage& package,
 }
 
 
+// A direct link to a package for another architecture: the same place may
+// have the one for this computer under the usual name. Asks for each name
+// with HEAD; the first that is there replaces the package (after asking).
+// False when the user is told it cannot be installed.
+bool
+CheckDownloadArchitecture(const Reporter& reporter, RemotePackage& package)
+{
+	std::string architecture
+		= preflight::FileNameArchitecture(package.fileName);
+	std::string primary = PrimaryArchitecture();
+	std::vector<std::string> secondary = SecondaryArchitectures();
+	preflight::ArchitectureFit fit = preflight::FitArchitecture(architecture,
+		primary, secondary);
+	if (fit == preflight::kArchitectureFits)
+		return true;
+	PackageInfo info;
+	info.name = package.fileName;
+	info.architecture = architecture;
+	std::vector<CheckItem> items = CheckCompatibility(info);
+	std::string text;
+	for (size_t i = 0; i < items.size(); i++) {
+		reporter.Log(TF("Problem: %1", items[i].text));
+		reporter.Log("  ->\xC2\xA0" + items[i].fix);
+		text += items[i].text + "\n\n" + items[i].fix + "\n\n";
+	}
+	text = TF("%1 cannot be installed here.\n\n%2", package.fileName, text);
+
+	if (fit != preflight::kArchitectureSource) {
+		std::vector<std::string> names = preflight::AlternativeFileNames(
+			package.fileName, primary, secondary);
+		reporter.Progress(0, -1, T("Looking for the package made for this "
+			"computer ..."));
+		for (size_t i = 0; i < names.size(); i++) {
+			std::string url = preflight::ReplaceFileName(package.url, names[i]);
+			int status = 0;
+			long long length = -1;
+			Http::Failure failure;
+			std::string error;
+			if (!Http::Head(url, 6000000LL, status, length, failure, error)
+				|| status != 200)
+				continue;
+			reporter.Progress(0, 0, "");
+			reporter.Log(TF("Found %1", url));
+			int32 choice = Ask(text + TF("The same place has %1, made for "
+				"this computer. Download that one instead?", names[i]),
+				T("Cancel"), T("Download that one"), NULL, B_WARNING_ALERT);
+			if (choice != 1) {
+				reporter.Log(T("Cancelled."));
+				return false;
+			}
+			package.fileName = names[i];
+			package.url = url;
+			package.size = length;
+			package.checksumName.clear();
+			package.checksumUrl.clear();
+			return true;
+		}
+		reporter.Progress(0, 0, "");
+	}
+	reporter.Log(T("Nothing was downloaded."));
+	Tell(text + T("Nothing was downloaded."), B_STOP_ALERT);
+	return false;
+}
+
+
+// Before anything is downloaded: each package must be for this computer,
+// and the downloads and pkgman's copies of them must fit, with a margin.
+// The sizes come from the release (GitHub gives them) or a HEAD request.
+// The download folder moves to another volume when only that makes room.
+bool
+CheckBeforeDownload(const Reporter& reporter,
+	std::vector<RemotePackage>& packages, std::string& directory)
+{
+	for (size_t i = 0; i < packages.size(); i++) {
+		if (!CheckDownloadArchitecture(reporter, packages[i]))
+			return false;
+	}
+
+	long long bytes = 0;
+	bool unknown = false;
+	for (size_t i = 0; i < packages.size(); i++) {
+		RemotePackage& package = packages[i];
+		if (package.size < 0) {
+			int status = 0;
+			long long length = -1;
+			Http::Failure failure;
+			std::string error;
+			if (Http::Head(package.url, 6000000LL, status, length, failure,
+					error) && status == 200 && length >= 0)
+				package.size = length;
+		}
+		if (package.size >= 0)
+			bytes += package.size;
+		else
+			unknown = true;
+	}
+	if (bytes > 0)
+		reporter.Log(TF("Download size: %1.", preflight::FormatBytes(bytes)));
+	if (unknown) {
+		reporter.Log(T("The size of the download is not known yet; the free "
+			"space is checked again once it has arrived."));
+	}
+	bool moved = false;
+	std::string movedTo;
+	std::string original = directory;
+	std::vector<CheckItem> items = CheckDownloadSpace(bytes, bytes, directory,
+		&moved, &movedTo);
+	if (moved) {
+		reporter.Log(TF("There is not enough room for the download in %1, so "
+			"it is saved on %2 instead (and deleted after the install).",
+			original, movedTo));
+	}
+	if (!ConfirmChecks(reporter, items, true)) {
+		if (moved)
+			rmdir(directory.c_str());
+		return false;
+	}
+	return true;
+}
+
 } // namespace
 
 
@@ -815,6 +1036,16 @@ StartInstallFiles(const BMessenger& window,
 		std::vector<Candidate> candidates;
 		SystemCheckRequest request;
 		for (size_t i = 0; i < paths.size(); i++) {
+			// Will it run here at all? Before anything else is looked at.
+			PackageInfo info;
+			std::string error;
+			bool replaced = false;
+			if (ReadPackageInfo(paths[i], info, error)
+				&& !CheckCompatible(reporter, info, &replaced)) {
+				reporter.Progress(0, 0, "");
+				reporter.Finish(replaced);
+				return;
+			}
 			Candidate candidate;
 			candidate.path = paths[i];
 			candidates.push_back(candidate);
@@ -858,17 +1089,10 @@ StartInstallUrl(const BMessenger& window, const std::string& input)
 		}
 		reporter.Log(TF("Found %1", description));
 
-		// Now that the sizes are known: the downloads and pkgman's copies.
-		long long bytes = 0;
-		for (size_t i = 0; i < packages.size(); i++) {
-			if (packages[i].size > 0)
-				bytes += packages[i].size;
-		}
-		std::vector<std::string> volumes;
-		volumes.push_back(directory);
-		volumes.push_back(InstallRoot(kInstallSystem));
-		volumes.push_back(InstallRoot(kInstallHome));
-		if (!ConfirmChecks(reporter, CheckFreeSpace(bytes * 2, volumes), true)) {
+		// Before anything is downloaded: is it for this computer, and does
+		// it fit?
+		if (!CheckBeforeDownload(reporter, packages, directory)) {
+			reporter.Progress(0, 0, "");
 			reporter.Finish(false);
 			return;
 		}
@@ -929,6 +1153,8 @@ StartInstallUrl(const BMessenger& window, const std::string& input)
 		// pkgman has its own copy now.
 		for (size_t i = 0; i < files.size(); i++)
 			unlink(files[i].c_str());
+		if (directory != DownloadDirectory())
+			rmdir(directory.c_str());
 		reporter.Progress(0, 0, "");
 		reporter.Finish(ok);
 	}).detach();

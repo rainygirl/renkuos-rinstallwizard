@@ -60,7 +60,53 @@ const long long kSpaceReserve = 16LL * 1024 * 1024;
 // Below this much to spare after the install it is a warning.
 const long long kSpaceMargin = 100LL * 1024 * 1024;
 
+// The margin kept on top of what an install needs: kSpaceReserve, or a
+// tenth of the need when that is more (a guess at the size is only a guess).
+long long SpaceReserve(long long neededBytes);
+
+// What a volume must have free for neededBytes, the margin included.
+long long SpaceRequired(long long neededBytes);
+
 Level SpaceLevel(long long freeBytes, long long neededBytes);
+
+// A volume as the check sees it: an id (its dev_t), the name Tracker shows,
+// and what is free on it.
+struct VolumeSpace {
+	long long device;
+	std::string label;
+	long long freeBytes;
+	bool writable;
+
+	VolumeSpace() : device(-1), freeBytes(0), writable(true) {}
+	VolumeSpace(long long d, const std::string& l, long long f, bool w = true)
+		: device(d), label(l), freeBytes(f), writable(w) {}
+};
+
+// What one volume has to take before a download and install.
+struct SpaceNeed {
+	long long device;
+	long long bytes;
+	bool download;		// the download is saved there
+	bool install;		// pkgman puts the package there
+
+	SpaceNeed() : device(-1), bytes(0), download(false), install(false) {}
+};
+
+// The download is saved on downloadDevice; pkgman then copies the package
+// onto the volume of the install location (packagefs mounts it as it is,
+// so that copy is what it takes when installed). The install location is
+// not chosen yet, so every device in targetDevices gets it. A volume that
+// is both gets both.
+std::vector<SpaceNeed> SpaceNeeds(long long downloadDevice,
+	const std::vector<long long>& targetDevices, long long downloadBytes,
+	long long installBytes);
+
+// When the download does not fit where it would go: another writable volume
+// that can take it (and is not one the install needs, which would then be
+// short itself), the one with the most room. -1 when there is none.
+int AlternativeDownloadVolume(const std::vector<VolumeSpace>& volumes,
+	long long downloadDevice, const std::vector<long long>& targetDevices,
+	long long downloadBytes);
 
 // "12 KiB", "3.4 MiB", "1.2 GiB" (one decimal below 10).
 std::string FormatBytes(long long bytes);
@@ -145,6 +191,74 @@ std::vector<Download> PlanDownloads(const std::vector<std::string>& lines);
 // secondary ones, in that order.
 std::vector<std::string> DownloadFileNames(const Download& download,
 	const std::string& primary, const std::vector<std::string>& secondary);
+
+// --- will it run here? -------------------------------------------------------
+
+enum ArchitectureFit {
+	kArchitectureFits,
+	kArchitectureSource,		// source code, nothing to run
+	kArchitectureNeedsSecondary,// built for x86 (gcc 13) on a gcc2 system
+								// without the x86 secondary architecture
+	kArchitectureOther			// another kind of computer
+};
+
+// primary/secondary: getarch and getarch -s.
+ArchitectureFit FitArchitecture(const std::string& packageArchitecture,
+	const std::string& primary, const std::vector<std::string>& secondary);
+
+// The architecture an .hpkg file name ends with: "foo-1.0-1-x86_64.hpkg"
+// -> "x86_64". Empty for a name without one.
+std::string FileNameArchitecture(const std::string& fileName);
+
+// For a package file of another architecture, the names the same package
+// would have for this computer, best first: the primary architecture, the
+// secondary ones (a gcc2 hybrid's "<name>_x86-...-x86_gcc2.hpkg", the way
+// HaikuPorts and pkgman.rainygirl.com name them, and "-x86.hpkg"), then
+// "any". Empty when the name has no version and architecture.
+std::vector<std::string> AlternativeFileNames(const std::string& fileName,
+	const std::string& primary, const std::vector<std::string>& secondary);
+
+// "https://host/dir/foo-1-x86_64.hpkg?x=1" with another file name:
+// "https://host/dir/<name>" (the query is dropped).
+std::string ReplaceFileName(const std::string& url, const std::string& name);
+
+// A requirement as `package list -i` prints it: "haiku", "lib:libssl",
+// "haiku == r1~beta6_hrev60072_269_dirty", "haiku>=r1~beta4_hrev56578_59-1".
+struct Requirement {
+	std::string name;
+	std::string op;			// "", "==", "!=", "<", "<=", ">", ">="
+	std::string version;
+};
+
+bool ParseRequirement(const std::string& text, Requirement& out);
+
+// Whether the system package itself is meant: "haiku", or "haiku_<arch>"
+// of a secondary architecture ("haiku_x86"). Not haiku_devel and the like.
+bool IsSystemRequirement(const std::string& name);
+
+// Whether `installed` (a package version, revision included) meets
+// `op version`. A version without a revision (as "== r1~beta6_hrev60072")
+// leaves the revision out of the comparison, as pkgman's solver does.
+bool VersionSatisfies(const std::string& installed, const std::string& op,
+	const std::string& version);
+
+// "r1~beta6_hrev60072_269_dirty-1" -> "hrev60072_269"; empty when the
+// version names no hrev.
+std::string HrevOf(const std::string& version);
+
+enum SystemFit {
+	kSystemFits,
+	kSystemNotInstalled,	// the system package was not found
+	kSystemExactBuild,		// "==": made for one system build, not this one
+	kSystemTooOld,			// ">=" / ">": needs a newer system
+	kSystemTooNew,			// "<=" / "<": made for older systems
+	kSystemExcluded			// "!=": not for this very build
+};
+
+// One requirement on the system package against the installed version of
+// it (empty: not found).
+SystemFit FitSystem(const Requirement& requirement,
+	const std::string& installedVersion);
 
 } // namespace preflight
 

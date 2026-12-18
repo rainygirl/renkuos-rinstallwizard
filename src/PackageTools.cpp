@@ -417,25 +417,6 @@ ReadPackageInfo(const std::string& path, PackageInfo& info, std::string& error)
 
 
 std::string
-ArchitectureProblem(const std::string& architecture)
-{
-	if (architecture.empty() || architecture == "any")
-		return std::string();
-	if (architecture == "source")
-		return T("This is a source package: it holds source code, not a program.");
-	std::string primary = PrimaryArchitecture();
-	if (architecture == primary)
-		return std::string();
-	std::vector<std::string> secondary = SecondaryArchitectures();
-	if (std::find(secondary.begin(), secondary.end(), architecture)
-			!= secondary.end())
-		return std::string();
-	return TF("This package is for %1, and this system is %2.", architecture,
-		primary);
-}
-
-
-std::string
 InstallRoot(InstallTarget target)
 {
 	directory_which which = target == kInstallHome

@@ -6,7 +6,11 @@
 
 #include <FindDirectory.h>
 #include <OS.h>
+#include <Directory.h>
+#include <Entry.h>
 #include <Path.h>
+#include <Volume.h>
+#include <VolumeRoster.h>
 #include <fs_info.h>
 
 #include <dirent.h>
@@ -16,6 +20,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <map>
 #include <memory>
@@ -34,6 +39,14 @@ const long long kProbeTimeout = 6000000LL;
 const bigtime_t kProbeDeadline = 15000000LL;
 
 const char* kCABundle = "/boot/system/data/ssl/CARootCertificates.pem";
+
+
+// Between two sentences: Japanese puts no space there.
+std::string
+Gap()
+{
+	return strcmp(CurrentLanguage(), "ja") == 0 ? "" : " ";
+}
 
 
 std::string
@@ -172,6 +185,8 @@ struct Volume {
 	dev_t device;
 	std::string label;
 	long long freeBytes;
+
+	Volume() : device(-1), freeBytes(0) {}
 };
 
 
@@ -199,6 +214,81 @@ VolumeOf(const std::string& path, Volume& volume)
 		current.erase(slash);
 	}
 	return false;
+}
+
+
+// Every writable volume a download could go to, with the folder it is
+// mounted at.
+std::vector<std::pair<VolumeSpace, std::string> >
+WritableVolumes()
+{
+	std::vector<std::pair<VolumeSpace, std::string> > volumes;
+	BVolumeRoster roster;
+	BVolume volume;
+	while (roster.GetNextVolume(&volume) == B_OK) {
+		if (volume.IsReadOnly() || !volume.IsPersistent())
+			continue;
+		fs_info info;
+		if (fs_stat_dev(volume.Device(), &info) != 0
+			|| strcmp(info.fsh_name, "packagefs") == 0)
+			continue;
+		BDirectory root;
+		BEntry entry;
+		BPath path;
+		if (volume.GetRootDirectory(&root) != B_OK
+			|| root.GetEntry(&entry) != B_OK || entry.GetPath(&path) != B_OK
+			|| access(path.Path(), W_OK) != 0)
+			continue;
+		volumes.push_back(std::make_pair(VolumeSpace(volume.Device(),
+			std::string("\"") + info.volume_name + "\"",
+			(long long)info.free_blocks * info.block_size), path.Path()));
+	}
+	return volumes;
+}
+
+
+// One finding about free space on a volume: need.bytes there (plus the
+// margin) against what it has.
+void
+AddSpaceItem(std::vector<CheckItem>& items, const Volume& volume,
+	const SpaceNeed& need)
+{
+	Level level = SpaceLevel(volume.freeBytes, need.bytes);
+	if (level == kOK)
+		return;
+	long long required = SpaceRequired(need.bytes);
+	std::string needed = FormatBytes(required);
+	std::string freeText = FormatBytes(volume.freeBytes);
+	if (level == kWarn) {
+		items.push_back(CheckItem(kWarn,
+			TF("Little free space on %1: %2 free, about %3 needed.",
+				volume.label, freeText, needed),
+			T("It should fit, but the disk will be nearly full "
+				"afterwards. Making room first is safer.")));
+		return;
+	}
+	std::string text;
+	if (need.download && need.install) {
+		text = TF("Not enough free space on %1 for the download and the "
+			"install.", volume.label);
+	} else if (need.download)
+		text = TF("Not enough free space on %1 for the download.", volume.label);
+	else
+		text = TF("Not enough free space on %1 for the install.", volume.label);
+	text += Gap() + TF("About %1 is needed (a safety margin included), and %2 "
+		"is free: %3 short.", needed, freeText,
+		FormatBytes(required - volume.freeBytes));
+	std::string fix = TF("Free at least %1 on %2 (empty the Trash, delete "
+		"downloads and packages you no longer need).",
+		FormatBytes(required - volume.freeBytes), volume.label);
+	if (need.download) {
+		fix += Gap() + std::string(T("Or connect or mount another volume with "
+			"room: the download then goes there by itself."));
+	}
+	fix += Gap() + std::string(T("Or make the volume bigger (a larger "
+		"partition, or a larger virtual disk in a virtual machine). A full "
+		"disk leaves half-written packages behind."));
+	items.push_back(CheckItem(kFail, text, fix));
 }
 
 
@@ -531,23 +621,83 @@ CheckFreeSpace(long long bytes, const std::vector<std::string>& paths)
 		Volume volume;
 		if (!VolumeOf(paths[i], volume) || !seen.insert(volume.device).second)
 			continue;
-		Level level = SpaceLevel(volume.freeBytes, bytes);
-		std::string needed = FormatBytes(bytes + kSpaceReserve);
-		if (level == kFail) {
-			items.push_back(CheckItem(kFail,
-				TF("Not enough free space on %1: %2 free, about %3 needed.",
-					volume.label, FormatBytes(volume.freeBytes), needed),
-				T("Make room first (empty the Trash, remove downloads you no "
-					"longer need). A full disk leaves half-written packages "
-					"behind.")));
-		} else if (level == kWarn) {
-			items.push_back(CheckItem(kWarn,
-				TF("Little free space on %1: %2 free, about %3 needed.",
-					volume.label, FormatBytes(volume.freeBytes), needed),
-				T("It should fit, but the disk will be nearly full "
-					"afterwards. Making room first is safer.")));
+		SpaceNeed need;
+		need.device = volume.device;
+		need.bytes = bytes;
+		need.install = true;
+		AddSpaceItem(items, volume, need);
+	}
+	return items;
+}
+
+
+std::vector<CheckItem>
+CheckDownloadSpace(long long downloadBytes, long long installBytes,
+	std::string& downloadDirectory, bool* moved, std::string* movedTo)
+{
+	*moved = false;
+	std::vector<CheckItem> items;
+	std::map<long long, Volume> known;
+	std::vector<long long> targets;
+	InstallTarget where[2] = { kInstallSystem, kInstallHome };
+	for (int w = 0; w < 2; w++) {
+		Volume volume;
+		if (VolumeOf(InstallRoot(where[w]), volume)) {
+			known[volume.device] = volume;
+			targets.push_back(volume.device);
 		}
 	}
+	Volume download;
+	long long downloadDevice = -1;
+	if (VolumeOf(downloadDirectory, download)) {
+		known[download.device] = download;
+		downloadDevice = download.device;
+	}
+
+	std::vector<SpaceNeed> needs = SpaceNeeds(downloadDevice, targets,
+		downloadBytes, installBytes);
+	// The download does not fit where it would go: another volume?
+	std::vector<std::pair<VolumeSpace, std::string> > volumes
+		= WritableVolumes();
+	std::vector<VolumeSpace> spaces;
+	for (size_t i = 0; i < volumes.size(); i++)
+		spaces.push_back(volumes[i].first);
+	for (size_t i = 0; i < needs.size(); i++) {
+		if (!needs[i].download
+			|| SpaceLevel(known[needs[i].device].freeBytes, needs[i].bytes)
+				!= kFail)
+			continue;
+		// Only worth it when the install fits once the download is gone.
+		bool installFits = true;
+		for (size_t t = 0; t < targets.size(); t++) {
+			installFits = installFits && SpaceLevel(
+				known[targets[t]].freeBytes, installBytes) != kFail;
+		}
+		int other = installFits ? AlternativeDownloadVolume(spaces,
+			downloadDevice, targets, downloadBytes < 0 ? 0 : downloadBytes)
+			: -1;
+		if (other < 0)
+			break;
+		std::string folder = volumes[other].second + "/RInstallWizard downloads";
+		mkdir(folder.c_str(), 0755);
+		if (access(folder.c_str(), W_OK) != 0)
+			break;
+		downloadDirectory = folder;
+		*moved = true;
+		if (movedTo != NULL)
+			*movedTo = volumes[other].first.label;
+		downloadDevice = volumes[other].first.device;
+		Volume volume;
+		volume.device = downloadDevice;
+		volume.label = volumes[other].first.label;
+		volume.freeBytes = volumes[other].first.freeBytes;
+		known[downloadDevice] = volume;
+		needs = SpaceNeeds(downloadDevice, targets, downloadBytes,
+			installBytes);
+		break;
+	}
+	for (size_t i = 0; i < needs.size(); i++)
+		AddSpaceItem(items, known[needs[i].device], needs[i]);
 	return items;
 }
 
@@ -694,4 +844,135 @@ CheckPlanDownloads(const std::vector<std::string>& planLines,
 	}
 	return CheckFreeSpace(total + localBytes,
 		std::vector<std::string>(1, InstallRoot(target)));
+}
+
+
+namespace {
+
+// "hrev60072_221 (r1~beta6_hrev60072_221-1)", or the version alone.
+std::string
+SystemVersionText(const std::string& version)
+{
+	std::string hrev = HrevOf(version);
+	return hrev.empty() ? version : hrev + " (" + version + ")";
+}
+
+} // namespace
+
+
+std::vector<CheckItem>
+CheckCompatibility(const PackageInfo& info)
+{
+	std::vector<CheckItem> items;
+	std::string primary = PrimaryArchitecture();
+	std::vector<std::string> secondary = SecondaryArchitectures();
+	switch (FitArchitecture(info.architecture, primary, secondary)) {
+		case kArchitectureFits:
+			break;
+		case kArchitectureSource:
+			items.push_back(CheckItem(kFail,
+				T("This is a source package: it holds source code, not a "
+					"program."),
+				T("Install the package of the program itself (the one "
+					"without _source in its name).")));
+			return items;
+		case kArchitectureNeedsSecondary:
+			items.push_back(CheckItem(kFail,
+				TF("This package is built for %1, a secondary architecture "
+					"this system does not have.", info.architecture),
+				TF("It needs a 32-bit gcc2 hybrid system with the x86 "
+					"secondary architecture (haiku_x86). Look for the "
+					"package made for %1.", primary)));
+			return items;
+		case kArchitectureOther:
+			items.push_back(CheckItem(kFail,
+				TF("This package is for %1, and this system is %2.",
+					info.architecture, primary),
+				TF("Programs are built for one kind of processor. Look for "
+					"the package made for %1 (its file name ends in -%1.hpkg "
+					"or -any.hpkg).", primary)));
+			return items;
+	}
+
+	for (size_t i = 0; i < info.requirements.size(); i++) {
+		Requirement requirement;
+		if (!ParseRequirement(info.requirements[i], requirement)
+			|| !IsSystemRequirement(requirement.name))
+			continue;
+		std::string installed = InstalledVersion(requirement.name,
+			kInstallSystem);
+		SystemFit fit = FitSystem(requirement, installed);
+		std::string wanted = requirement.name + " " + requirement.op + " "
+			+ requirement.version;
+		std::string have = SystemVersionText(installed);
+		switch (fit) {
+			case kSystemFits:
+				break;
+			case kSystemNotInstalled:
+				// "haiku" not found means the check could not read the
+				// system, not that it is missing.
+				if (requirement.name == "haiku")
+					break;
+				items.push_back(CheckItem(kFail,
+					TF("%1 needs %2, which this system does not have.",
+						info.name, requirement.name),
+					TF("It is made for another kind of Haiku system. Look "
+						"for the package made for %1.", primary)));
+				break;
+			case kSystemExactBuild:
+				items.push_back(CheckItem(kFail,
+					TF("%1 is built for one particular system build, %2 (it "
+						"requires %3).", info.name,
+						SystemVersionText(requirement.version), wanted)
+					+ Gap() + TF("This system is %1.", have),
+					T("Drivers and other parts of the system like this one "
+						"work only on the build they were made for; on "
+						"another one the computer may not even start. Get "
+						"the version of the package made for this build (ask "
+						"its author, or look where it came from), or update "
+						"the system to that build if it is offered for this "
+						"computer.")));
+				break;
+			case kSystemTooOld:
+				items.push_back(CheckItem(kFail,
+					TF("%1 needs a newer system: it requires %2.", info.name,
+						wanted) + Gap() + TF("This system is %1.", have),
+					T("Update the system first (SoftwareUpdater, or \"pkgman "
+						"full-sync\" in Terminal), restart, then try again.")));
+				break;
+			case kSystemTooNew:
+			case kSystemExcluded:
+				items.push_back(CheckItem(kFail,
+					TF("%1 does not work with this system build: it requires "
+						"%2.", info.name, wanted)
+					+ Gap() + TF("This system is %1.", have),
+					T("Look for a newer version of the package, made for "
+						"this system.")));
+				break;
+		}
+	}
+	return items;
+}
+
+
+bool
+FindRepositoryVersion(const std::string& name, std::string& version,
+	std::string& repository)
+{
+	int status = -1;
+	std::string output = PlanInstall(std::vector<std::string>(1, name),
+		kInstallSystem, LogFunc(), status);
+	PlanReport report = EvaluatePlan(output, status,
+		std::vector<std::string>(1, name));
+	if (report.verdict != kPlanGo)
+		return false;
+	std::vector<Download> downloads = PlanDownloads(report.changes);
+	for (size_t i = 0; i < downloads.size(); i++) {
+		if (downloads[i].name == name) {
+			version = downloads[i].version;
+			repository = downloads[i].repository;
+			return true;
+		}
+	}
+	return false;
 }

@@ -52,7 +52,8 @@ c++ -std=c++17 -Wall -Wextra -iquote "$HERE/src" -o "$W/wrap_test" \
 	"$HERE/tests/wrap_test.cpp"
 "$W/wrap_test"
 c++ -std=c++17 -Wall -Wextra -iquote "$HERE/src" -o "$W/preflight_test" \
-	"$HERE/tests/preflight_test.cpp" "$HERE/src/Preflight.cpp"
+	"$HERE/tests/preflight_test.cpp" "$HERE/src/Preflight.cpp" \
+	"$HERE/src/Safety.cpp"
 "$W/preflight_test"
 c++ -std=c++17 -Wall -Wextra -iquote "$HERE/src" -o "$W/resume_test" \
 	"$HERE/tests/resume_test.cpp" "$HERE/src/Resume.cpp"

@@ -1,10 +1,14 @@
 #include "Preflight.h"
 
+#include "Safety.h"
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+
+#include <algorithm>
 
 namespace preflight {
 
@@ -149,16 +153,94 @@ ClassifyTransactions(const std::vector<AdminEntry>& entries, long long bootTime,
 
 // --- free space --------------------------------------------------------------
 
+long long
+SpaceReserve(long long neededBytes)
+{
+	long long tenth = neededBytes > 0 ? neededBytes / 10 : 0;
+	return tenth > kSpaceReserve ? tenth : kSpaceReserve;
+}
+
+
+long long
+SpaceRequired(long long neededBytes)
+{
+	if (neededBytes < 0)
+		neededBytes = 0;
+	return neededBytes + SpaceReserve(neededBytes);
+}
+
+
 Level
 SpaceLevel(long long freeBytes, long long neededBytes)
 {
 	if (neededBytes < 0)
 		neededBytes = 0;
-	if (freeBytes < neededBytes + kSpaceReserve)
+	if (freeBytes < SpaceRequired(neededBytes))
 		return kFail;
 	if (freeBytes < neededBytes + kSpaceMargin)
 		return kWarn;
 	return kOK;
+}
+
+
+std::vector<SpaceNeed>
+SpaceNeeds(long long downloadDevice, const std::vector<long long>& targetDevices,
+	long long downloadBytes, long long installBytes)
+{
+	if (downloadBytes < 0)
+		downloadBytes = 0;
+	if (installBytes < 0)
+		installBytes = 0;
+	std::vector<SpaceNeed> needs;
+	if (downloadDevice >= 0) {
+		SpaceNeed need;
+		need.device = downloadDevice;
+		need.bytes = downloadBytes;
+		need.download = true;
+		needs.push_back(need);
+	}
+	for (size_t i = 0; i < targetDevices.size(); i++) {
+		if (targetDevices[i] < 0)
+			continue;
+		SpaceNeed* found = NULL;
+		for (size_t j = 0; j < needs.size(); j++) {
+			if (needs[j].device == targetDevices[i])
+				found = &needs[j];
+		}
+		if (found == NULL) {
+			SpaceNeed need;
+			need.device = targetDevices[i];
+			needs.push_back(need);
+			found = &needs.back();
+		}
+		// Home and system on one volume: one install, not two.
+		if (!found->install) {
+			found->install = true;
+			found->bytes += installBytes;
+		}
+	}
+	return needs;
+}
+
+
+int
+AlternativeDownloadVolume(const std::vector<VolumeSpace>& volumes,
+	long long downloadDevice, const std::vector<long long>& targetDevices,
+	long long downloadBytes)
+{
+	int best = -1;
+	for (size_t i = 0; i < volumes.size(); i++) {
+		const VolumeSpace& volume = volumes[i];
+		if (!volume.writable || volume.device == downloadDevice
+			|| std::find(targetDevices.begin(), targetDevices.end(),
+				volume.device) != targetDevices.end())
+			continue;
+		if (SpaceLevel(volume.freeBytes, downloadBytes) == kFail)
+			continue;
+		if (best < 0 || volume.freeBytes > volumes[best].freeBytes)
+			best = (int)i;
+	}
+	return best;
 }
 
 
@@ -400,6 +482,219 @@ DownloadFileNames(const Download& download, const std::string& primary,
 			+ architectures[i] + ".hpkg");
 	}
 	return names;
+}
+
+// --- will it run here? -------------------------------------------------------
+
+ArchitectureFit
+FitArchitecture(const std::string& architecture, const std::string& primary,
+	const std::vector<std::string>& secondary)
+{
+	if (architecture.empty() || architecture == "any"
+		|| architecture == primary)
+		return kArchitectureFits;
+	if (architecture == "source")
+		return kArchitectureSource;
+	if (std::find(secondary.begin(), secondary.end(), architecture)
+			!= secondary.end())
+		return kArchitectureFits;
+	if (architecture == "x86" && primary == "x86_gcc2")
+		return kArchitectureNeedsSecondary;
+	return kArchitectureOther;
+}
+
+
+std::string
+FileNameArchitecture(const std::string& fileName)
+{
+	if (fileName.size() <= 5
+		|| fileName.compare(fileName.size() - 5, 5, ".hpkg") != 0)
+		return std::string();
+	std::string stem = fileName.substr(0, fileName.size() - 5);
+	size_t dash = stem.rfind('-');
+	return dash == std::string::npos ? std::string() : stem.substr(dash + 1);
+}
+
+
+std::vector<std::string>
+AlternativeFileNames(const std::string& fileName, const std::string& primary,
+	const std::vector<std::string>& secondary)
+{
+	std::vector<std::string> names;
+	std::string architecture = FileNameArchitecture(fileName);
+	if (architecture.empty())
+		return names;
+	// name-version-revision-arch: package names have no '-'.
+	std::string stem = fileName.substr(0, fileName.size() - 5
+		- architecture.size() - 1);
+	size_t dash = stem.find('-');
+	if (dash == std::string::npos || dash == 0 || dash + 1 >= stem.size())
+		return names;
+	std::string name = stem.substr(0, dash);
+	std::string version = stem.substr(dash + 1);
+	// A secondary-architecture package's name ends with _<arch>.
+	size_t underscore = name.rfind('_');
+	if (underscore != std::string::npos) {
+		std::string suffix = name.substr(underscore + 1);
+		if (suffix == "x86" || suffix == "x86_gcc2")
+			name.erase(underscore);
+	}
+
+	std::vector<std::string> candidates;
+	if (!primary.empty())
+		candidates.push_back(name + "-" + version + "-" + primary);
+	for (size_t i = 0; i < secondary.size(); i++) {
+		if (secondary[i].empty())
+			continue;
+		candidates.push_back(name + "_" + secondary[i] + "-" + version + "-"
+			+ primary);
+		candidates.push_back(name + "_" + secondary[i] + "-" + version + "-"
+			+ secondary[i]);
+	}
+	candidates.push_back(name + "-" + version + "-any");
+	for (size_t i = 0; i < candidates.size(); i++) {
+		std::string candidate = candidates[i] + ".hpkg";
+		if (candidate != fileName
+			&& std::find(names.begin(), names.end(), candidate) == names.end())
+			names.push_back(candidate);
+	}
+	return names;
+}
+
+
+std::string
+ReplaceFileName(const std::string& url, const std::string& name)
+{
+	std::string path = url.substr(0, url.find_first_of("?#"));
+	size_t slash = path.rfind('/');
+	if (slash == std::string::npos)
+		return name;
+	return path.substr(0, slash + 1) + name;
+}
+
+
+bool
+ParseRequirement(const std::string& text, Requirement& out)
+{
+	out = Requirement();
+	std::string trimmed = Trim(text);
+	size_t op = trimmed.find_first_of("<>=!");
+	out.name = Trim(trimmed.substr(0, op));
+	if (out.name.empty() || out.name.find_first_of(" \t") != std::string::npos)
+		return false;
+	if (op == std::string::npos)
+		return true;
+	size_t end = trimmed.find_first_not_of("<>=!", op);
+	out.op = trimmed.substr(op, end == std::string::npos ? std::string::npos
+		: end - op);
+	out.version = end == std::string::npos ? std::string()
+		: Trim(trimmed.substr(end));
+	static const char* const kOperators[] = {
+		"==", "!=", "<", "<=", ">", ">=", "="
+	};
+	bool known = false;
+	for (size_t i = 0; i < sizeof(kOperators) / sizeof(kOperators[0]); i++)
+		known = known || out.op == kOperators[i];
+	if (out.op == "=")
+		out.op = "==";
+	if (!known || out.version.empty()
+		|| out.version.find_first_of(" \t") != std::string::npos) {
+		out = Requirement();
+		return false;
+	}
+	return true;
+}
+
+
+bool
+IsSystemRequirement(const std::string& name)
+{
+	if (name == "haiku")
+		return true;
+	if (!StartsWith(name, "haiku_"))
+		return false;
+	static const char* const kArchitectures[] = {
+		"x86", "x86_gcc2", "x86_64", "arm", "arm64", "riscv64", "ppc",
+		"sparc", "m68k", "mipsel"
+	};
+	std::string suffix = name.substr(6);
+	for (size_t i = 0; i < sizeof(kArchitectures) / sizeof(kArchitectures[0]);
+			i++) {
+		if (suffix == kArchitectures[i])
+			return true;
+	}
+	return false;
+}
+
+
+bool
+VersionSatisfies(const std::string& installed, const std::string& op,
+	const std::string& version)
+{
+	if (op.empty())
+		return true;
+	std::string have = installed;
+	if (version.find('-') == std::string::npos) {
+		size_t dash = have.rfind('-');
+		if (dash != std::string::npos)
+			have.erase(dash);
+	}
+	int diff = CompareVersions(have, version);
+	if (op == "==")
+		return diff == 0;
+	if (op == "!=")
+		return diff != 0;
+	if (op == "<")
+		return diff < 0;
+	if (op == "<=")
+		return diff <= 0;
+	if (op == ">")
+		return diff > 0;
+	if (op == ">=")
+		return diff >= 0;
+	return false;
+}
+
+
+std::string
+HrevOf(const std::string& version)
+{
+	size_t start = version.find("hrev");
+	if (start == std::string::npos)
+		return std::string();
+	size_t end = start + 4;
+	while (end < version.size() && isdigit((unsigned char)version[end]))
+		end++;
+	if (end == start + 4)
+		return std::string();
+	// "_269": the commits after that hrev the build was made from.
+	if (end + 1 < version.size() && version[end] == '_'
+		&& isdigit((unsigned char)version[end + 1])) {
+		end++;
+		while (end < version.size() && isdigit((unsigned char)version[end]))
+			end++;
+	}
+	return version.substr(start, end - start);
+}
+
+
+SystemFit
+FitSystem(const Requirement& requirement, const std::string& installedVersion)
+{
+	if (requirement.op.empty())
+		return installedVersion.empty() ? kSystemNotInstalled : kSystemFits;
+	if (installedVersion.empty())
+		return kSystemNotInstalled;
+	if (VersionSatisfies(installedVersion, requirement.op, requirement.version))
+		return kSystemFits;
+	const std::string& op = requirement.op;
+	if (op == "==")
+		return kSystemExactBuild;
+	if (op == ">=" || op == ">")
+		return kSystemTooOld;
+	if (op == "<=" || op == "<")
+		return kSystemTooNew;
+	return kSystemExcluded;
 }
 
 } // namespace preflight

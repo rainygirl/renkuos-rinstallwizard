@@ -4,6 +4,7 @@
 #include "HttpClient.h"
 #include "JsonValue.h"
 #include "PackageTools.h"
+#include "Preflight.h"
 #include "Safety.h"
 
 #include <stdio.h>
@@ -47,16 +48,6 @@ Split(const std::string& text, char separator)
 		pos = end + 1;
 	}
 	return parts;
-}
-
-
-// The architecture an .hpkg file name ends with: "foo-1.0-1-x86_64.hpkg".
-std::string
-FileArchitecture(const std::string& fileName)
-{
-	std::string stem = fileName.substr(0, fileName.size() - 5);
-	size_t dash = stem.rfind('-');
-	return dash == std::string::npos ? std::string() : stem.substr(dash + 1);
 }
 
 
@@ -125,7 +116,7 @@ FittingAssets(const JsonValue& release)
 				package.checksumUrl = otherUrl->AsString();
 			}
 		}
-		std::string arch = FileArchitecture(package.fileName);
+		std::string arch = preflight::FileNameArchitecture(package.fileName);
 		if (arch == primary || arch == "any")
 			preferred.push_back(package);
 		else if (std::find(secondary.begin(), secondary.end(), arch)

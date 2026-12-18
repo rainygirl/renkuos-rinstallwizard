@@ -39,9 +39,6 @@ struct PackageInfo {
 bool ReadPackageInfo(const std::string& path, PackageInfo& info,
 	std::string& error);
 
-// Empty if the package can run here, otherwise why not.
-std::string ArchitectureProblem(const std::string& architecture);
-
 enum InstallTarget {
 	kInstallSystem,
 	kInstallHome
