@@ -6,6 +6,7 @@
 #include "FontMeasure.h"
 #include "GitHub.h"
 #include "HttpClient.h"
+#include "Resume.h"
 #include "Safety.h"
 #include "SystemCheck.h"
 
@@ -667,6 +668,141 @@ DownloadDirectory()
 	return path.Path();
 }
 
+enum DownloadOutcome {
+	kDownloaded,
+	kDownloadCancelled,		// the user said Cancel after a lost connection
+	kDownloadFailed			// error says why
+};
+
+
+// "3.2 MiB of 27 MiB" or "3.2 MiB".
+std::string
+AmountText(long long have, long long total)
+{
+	if (total > 0)
+		return TF("%1 of %2", preflight::FormatBytes(have),
+			preflight::FormatBytes(total));
+	return preflight::FormatBytes(have);
+}
+
+
+// Downloads package.url to path. When the network goes away the bytes so
+// far are kept: up to resume::kAutomaticTries tries by themselves, with
+// growing pauses (each that gains bytes starts the count again), then the
+// user is asked whether to try again. Every try asks only for the rest of
+// the file when the server can send it.
+DownloadOutcome
+DownloadPackage(const Reporter& reporter, const RemotePackage& package,
+	const std::string& path, long long& bytes, std::string& error)
+{
+	std::string label = TF("Downloading %1", package.fileName);
+	reporter.Log(label + " ...");
+	reporter.Progress(0, package.size, label);
+
+	Http::Download download;
+	download.url = package.url;
+	download.path = path;
+	bool retrying = false;
+	long long kept = 0;
+	download.onStart = [&reporter, &retrying, &kept](long long from) {
+		if (!retrying)
+			return;
+		if (from > 0)
+			reporter.Log(TF("Continuing from %1.", preflight::FormatBytes(from)));
+		else if (kept > 0) {
+			reporter.Log(T("The server cannot continue where the download "
+				"stopped, so it starts again from the beginning."));
+		}
+	};
+	off_t lastReport = -1;
+	Http::ProgressFunc progress = [&reporter, &label, &lastReport](
+			off_t done, off_t total) {
+		// Every 256 KB is plenty for a progress bar.
+		if (done < lastReport || done - lastReport >= 262144 || done == total) {
+			lastReport = done;
+			reporter.Progress(done, total, label);
+		}
+	};
+
+	int quietTries = 0;		// automatic tries since bytes last came in
+	int automatic = 0;		// automatic tries since the user was last asked
+	for (;;) {
+		kept = download.have;
+		Http::FetchResult result = Http::Fetch(download, progress, error);
+		if (result == Http::kFetchDone) {
+			bytes = download.have;
+			if (retrying) {
+				reporter.Log(TF("Downloaded %1 after the connection came "
+					"back; it is checked before it is installed.",
+					preflight::FormatBytes(download.have)));
+			}
+			return kDownloaded;
+		}
+		if (result == Http::kFetchFailed)
+			return kDownloadFailed;
+
+		if (download.have > kept)
+			quietTries = 0;
+		reporter.Log(TF("The connection was lost after %1: %2",
+			AmountText(download.have, download.total), error));
+		retrying = true;
+		int delay = resume::RetryDelay(++quietTries);
+		if (delay > 0) {
+			automatic++;
+			for (int left = delay; left > 0; left--) {
+				char seconds[16];
+				snprintf(seconds, sizeof(seconds), "%d", left);
+				reporter.Progress(download.have, download.total,
+					TF("Connection lost. Trying again in %1 s ...", seconds));
+				snooze(1000000);
+			}
+			char n[16], of[16];
+			snprintf(n, sizeof(n), "%d", quietTries);
+			snprintf(of, sizeof(of), "%d", resume::kAutomaticTries);
+			reporter.Log(TF("Trying again (%1 of %2) ...", n, of));
+			lastReport = -1;
+			continue;
+		}
+
+		std::string text = TF("The network connection was lost while "
+			"downloading %1.", package.fileName) + "\n\n";
+		if (download.have > 0) {
+			text += TF("%1 had arrived and is kept.",
+				AmountText(download.have, download.total)) + "\n\n";
+		}
+		if (automatic > 0) {
+			char n[16];
+			snprintf(n, sizeof(n), "%d", automatic);
+			text += TF("It was tried again %1 times without success.", n)
+				+ "\n\n";
+		}
+		text += T("Check that this computer is on the network (the cable or "
+			"Wi-Fi, Network preferences), then choose Retry.");
+		if (download.have > 0) {
+			text += " ";
+			text += download.ranges < 0
+				? T("This server cannot continue a download, so it starts "
+					"again from the beginning.")
+				: T("The download goes on from where it stopped.");
+		}
+		text += "\n\n" + TF("Details: %1", error);
+		reporter.Progress(download.have, download.total,
+			T("Connection lost."));
+		int32 choice = Ask(text, T("Cancel"), T("Retry"), NULL,
+			B_WARNING_ALERT);
+		if (choice != 1) {
+			unlink(path.c_str());
+			reporter.Log(T("Cancelled."));
+			return kDownloadCancelled;
+		}
+		reporter.Log(T("Trying again ..."));
+		quietTries = 0;
+		automatic = 0;
+		lastReport = -1;
+	}
+}
+
+
 } // namespace
 
 
@@ -741,24 +877,26 @@ StartInstallUrl(const BMessenger& window, const std::string& input)
 		for (size_t i = 0; i < packages.size(); i++) {
 			const RemotePackage& package = packages[i];
 			std::string path = directory + "/" + package.fileName;
-			std::string label = TF("Downloading %1", package.fileName);
-			reporter.Log(label + " ...");
-			reporter.Progress(0, package.size, label);
-			off_t lastReport = -1;
-			bool ok = Http::GetFile(package.url, path,
-				[&reporter, &label, &lastReport](off_t done, off_t total) {
-					// Every 256 KB is plenty for a progress bar.
-					if (done - lastReport >= 262144 || done == total) {
-						lastReport = done;
-						reporter.Progress(done, total, label);
-					}
-				},
-				error);
-			if (!ok) {
-				reporter.Log(TF("Download failed: %1", error));
+			long long got = 0;
+			DownloadOutcome outcome = DownloadPackage(reporter, package, path,
+				got, error);
+			if (outcome == kDownloaded && package.size > 0
+				&& got != package.size) {
+				char have[24], want[24];
+				snprintf(have, sizeof(have), "%lld", got);
+				snprintf(want, sizeof(want), "%lld", package.size);
+				error = TF("The file has %1 bytes, not the %2 the release "
+					"gives.", have, want);
+				unlink(path.c_str());
+				outcome = kDownloadFailed;
+			}
+			if (outcome != kDownloaded) {
 				reporter.Progress(0, 0, "");
-				Tell(TF("Could not download %1.\n\n%2", package.fileName, error),
-					B_STOP_ALERT);
+				if (outcome == kDownloadFailed) {
+					reporter.Log(TF("Download failed: %1", error));
+					Tell(TF("Could not download %1.\n\n%2", package.fileName,
+						error), B_STOP_ALERT);
+				}
 				for (size_t j = 0; j < files.size(); j++)
 					unlink(files[j].c_str());
 				reporter.Finish(false);

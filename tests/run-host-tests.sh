@@ -2,8 +2,11 @@
 # Builds tests/safety_test.cpp with the host compiler against the host's
 # OpenSSL (3 or later: Ed25519) and runs it, also against files downloaded
 # from one live repository of pkgman.rainygirl.com (default x86_gcc2); then
-# runs the system check's decisions (tests/preflight_test.cpp) and checks
-# that every string the app shows has its translations.
+# runs the system check's decisions (tests/preflight_test.cpp), the
+# download resume decisions (tests/resume_test.cpp) and the HTTP client
+# against a local server that cuts downloads off (tests/http_resume_test.cpp,
+# tests/resume_server.py, tests/hostshim/ for BSocket), and checks that
+# every string the app shows has its translations.
 #
 #   tests/run-host-tests.sh [arm64|x86_64|x86_gcc2]
 #
@@ -51,4 +54,26 @@ c++ -std=c++17 -Wall -Wextra -iquote "$HERE/src" -o "$W/wrap_test" \
 c++ -std=c++17 -Wall -Wextra -iquote "$HERE/src" -o "$W/preflight_test" \
 	"$HERE/tests/preflight_test.cpp" "$HERE/src/Preflight.cpp"
 "$W/preflight_test"
+c++ -std=c++17 -Wall -Wextra -iquote "$HERE/src" -o "$W/resume_test" \
+	"$HERE/tests/resume_test.cpp" "$HERE/src/Resume.cpp"
+"$W/resume_test"
+
+SSL_LIBS="$(echo "$SSL_FLAGS" | sed 's/-lcrypto/-lssl -lcrypto/')"
+c++ -std=c++17 -Wall -Wextra -Wno-unused-parameter -iquote "$HERE/src" \
+	-I "$HERE/tests/hostshim" -o "$W/http_resume_test" \
+	"$HERE/tests/http_resume_test.cpp" "$HERE/src/HttpClient.cpp" \
+	"$HERE/src/Resume.cpp" "$HERE/tests/hostshim/strings_stub.cpp" $SSL_LIBS
+# The server runs until its stdin (the fifo) is closed.
+mkfifo "$W/server-in"
+python3 -I "$HERE/tests/resume_server.py" < "$W/server-in" > "$W/server-port" &
+exec 3> "$W/server-in"
+for i in 1 2 3 4 5 6 7 8 9 10; do
+	[ -s "$W/server-port" ] && break
+	sleep 1
+done
+mkdir "$W/downloads"
+"$W/http_resume_test" "$(head -1 "$W/server-port")" "$W/downloads"
+exec 3>&-
+wait
+
 python3 -I "$HERE/tests/check-strings.py"

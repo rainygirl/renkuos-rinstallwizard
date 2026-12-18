@@ -38,8 +38,12 @@ enum Failure {
 	kFailTimeout,		// no connection or no answer in time
 	kFailCertificate,	// the server's certificate is not trusted
 	kFailSecure,		// the TLS handshake failed otherwise
-	kFailProtocol		// not HTTP, cut off, too many redirects
+	kFailCutOff,		// the connection broke off or went silent
+	kFailProtocol		// not HTTP, too many redirects
 };
+
+// The failures that come and go with the network, worth trying again.
+bool IsNetworkFailure(Failure failure);
 
 // A HEAD request with its own timeout (microseconds) for connecting and for
 // each read, following redirects. True when an HTTP answer came: status, and
@@ -48,9 +52,34 @@ enum Failure {
 bool Head(const std::string& url, long long timeout, int& status,
 	long long& length, Failure& failure, std::string& error);
 
-// The body into a file; false unless the final status is 2xx.
-bool GetFile(const std::string& url, const std::string& path,
-	const ProgressFunc& progress, std::string& error);
+// A download into a file that can go on where it stopped: Fetch() again
+// with the same Download asks for the rest (a Range request, with If-Range
+// so that a changed file is sent whole), and starts again from the
+// beginning when the server cannot send the rest.
+struct Download {
+	std::string url;
+	std::string path;
+	long long have = 0;			// bytes in the file
+	long long total = -1;		// the whole size, once known
+	std::string validator;		// ETag or Last-Modified, for If-Range
+	int ranges = 0;				// the server sends pieces: 1 yes, -1 no, 0 ?
+	bool started = false;		// the file is ours (written by Fetch)
+	bool startedOver = false;	// bytes kept earlier had to be dropped
+	Failure failure = kFailNone;	// why the last Fetch was interrupted
+	// Called when a body starts arriving, with where it goes on (0: from
+	// the beginning).
+	std::function<void(long long from)> onStart;
+};
+
+enum FetchResult {
+	kFetchDone,
+	kFetchInterrupted,	// the network failed; the bytes so far are kept
+	kFetchFailed		// anything else; the file is deleted
+};
+
+// progress gets the bytes in the file and the whole size (-1 if unknown).
+FetchResult Fetch(Download& download, const ProgressFunc& progress,
+	std::string& error);
 
 } // namespace Http
 

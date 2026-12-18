@@ -14,6 +14,7 @@ Installs Haiku packages without a terminal. Drop an `.hpkg` on the window, or ty
 
 - **Drop an `.hpkg`** to install it, for everyone (system) or only for you (home).
 - **Type a GitHub address** (`https://github.com/owner/repo`, a release page, or a direct link to an `.hpkg`): the newest release with a package for this computer's architecture is downloaded and installed.
+  If the network drops during the download, what has arrived is kept: it tries again by itself a few times, then asks, and goes on from where it stopped (or starts over when the server cannot send the rest). The finished file is checked as usual before anything is installed.
 - **Drop a program or its folder** to make a package of it: it asks for the name, the version, your name, the source link and where it should be installed (Applications, Preferences or the command line). Drop the source folder too and a matching `_source` package is made as well.
 
 The window speaks English, Italian, Korean and Japanese, following the first of those in the Locale preferences.

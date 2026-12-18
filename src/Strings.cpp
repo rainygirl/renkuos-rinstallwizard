@@ -118,6 +118,79 @@ const Translation kTranslations[] = {
 	{ "Could not download %1.\n\n%2", "Impossibile scaricare %1.\n\n%2",
 		"%1을(를) 내려받지 못했습니다.\n\n%2",
 		"%1 をダウンロードできませんでした。\n\n%2" },
+	// A download that lost its connection
+	{ "%1 of %2", "%1 di %2", "%2 중 %1", "%2 中 %1" },
+	{ "The connection was lost after %1: %2",
+		"La connessione si è interrotta dopo %1: %2",
+		"%1을(를) 받은 뒤 연결이 끊어졌습니다: %2",
+		"%1 を受け取ったところで接続が切れました: %2" },
+	{ "Connection lost. Trying again in %1 s ...",
+		"Connessione persa. Nuovo tentativo tra %1 s ...",
+		"연결이 끊어졌습니다. %1초 뒤 다시 시도합니다 ...",
+		"接続が切れました。%1 秒後にもう一度試します ..." },
+	{ "Trying again (%1 of %2) ...", "Nuovo tentativo (%1 di %2) ...",
+		"다시 시도하는 중 (%2번 중 %1번째) ...",
+		"もう一度試しています (%2 回中 %1 回目) ..." },
+	{ "Trying again ...", "Nuovo tentativo ...", "다시 시도하는 중 ...",
+		"もう一度試しています ..." },
+	{ "Continuing from %1.", "Riprendo da %1.",
+		"%1부터 이어서 받습니다.", "%1 から続きを受け取ります。" },
+	{ "The server cannot continue where the download stopped, so it starts "
+		"again from the beginning.",
+		"Il server non può riprendere da dove il download si era fermato, "
+		"quindi ricomincia dall'inizio.",
+		"서버가 멈춘 곳부터 이어서 보내 주지 못하므로 처음부터 다시 "
+		"받습니다.",
+		"サーバーが止まったところから続きを送れないため、最初から"
+		"受け取り直します。" },
+	{ "Downloaded %1 after the connection came back; it is checked before "
+		"it is installed.",
+		"Scaricati %1 dopo il ritorno della connessione; il file viene "
+		"verificato prima dell'installazione.",
+		"연결이 돌아온 뒤 %1을(를) 모두 받았습니다. 설치하기 전에 "
+		"검사합니다.",
+		"接続が戻ってから %1 をすべて受け取りました。インストールする前に"
+		"検査します。" },
+	{ "The network connection was lost while downloading %1.",
+		"La connessione di rete si è interrotta durante il download di %1.",
+		"%1을(를) 내려받는 중에 네트워크 연결이 끊어졌습니다.",
+		"%1 のダウンロード中にネットワーク接続が切れました。" },
+	{ "%1 had arrived and is kept.",
+		"Erano arrivati %1, che vengono conservati.",
+		"%1까지 받았으며, 받은 부분은 그대로 보관합니다.",
+		"%1 まで受け取りました。受け取った分はそのまま残してあります。" },
+	{ "It was tried again %1 times without success.",
+		"Sono stati fatti %1 nuovi tentativi, senza successo.",
+		"자동으로 %1번 다시 시도했지만 연결되지 않았습니다.",
+		"自動で %1 回試しましたが、接続できませんでした。" },
+	{ "Check that this computer is on the network (the cable or Wi-Fi, "
+		"Network preferences), then choose Retry.",
+		"Controlla che questo computer sia in rete (cavo o Wi-Fi, "
+		"preferenze Rete), poi scegli Riprova.",
+		"이 컴퓨터가 네트워크에 연결되어 있는지(케이블이나 Wi-Fi, 네트워크 "
+		"설정) 확인한 뒤 [다시 시도]를 누르십시오.",
+		"このコンピューターがネットワークにつながっているか (ケーブルや "
+		"Wi-Fi、ネットワーク設定) 確かめてから、「再試行」を押してください。" },
+	{ "The download goes on from where it stopped.",
+		"Il download riprende da dove si era fermato.",
+		"내려받기는 멈춘 곳부터 이어서 진행합니다.",
+		"ダウンロードは止まったところから続きます。" },
+	{ "This server cannot continue a download, so it starts again from the "
+		"beginning.",
+		"Questo server non può riprendere un download, quindi ricomincia "
+		"dall'inizio.",
+		"이 서버는 내려받기를 이어서 보내 주지 못하므로 처음부터 다시 "
+		"받습니다.",
+		"このサーバーはダウンロードの続きを送れないため、最初から"
+		"受け取り直します。" },
+	{ "Details: %1", "Dettagli: %1", "자세한 내용: %1", "詳細: %1" },
+	{ "Connection lost.", "Connessione persa.", "연결이 끊어졌습니다.",
+		"接続が切れました。" },
+	{ "Retry", "Riprova", "다시 시도", "再試行" },
+	{ "The file has %1 bytes, not the %2 the release gives.",
+		"Il file ha %1 byte, non i %2 indicati dalla release.",
+		"파일 크기가 %1바이트로, 릴리스에 적힌 %2바이트와 다릅니다.",
+		"ファイルは %1 バイトで、リリースに書かれた %2 バイトと違います。" },
 	{ "Making a package of %1 ...", "Creazione del pacchetto di %1 ...",
 		"%1의 패키지를 만드는 중 ...", "%1 のパッケージを作成中 ..." },
 	{ "Making the package ...", "Creazione del pacchetto ...",

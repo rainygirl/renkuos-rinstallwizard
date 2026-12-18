@@ -29,7 +29,7 @@ OUT="$HERE/dist/$ARCH"
 mkdir -p "$OUT"
 
 # One line: it is expanded inside the remote sh -c script.
-SRCS="App Crypto DropZone GitHub HttpClient Jobs JsonValue MainWindow MakePackageWindow PackageTools Preflight Safety Settings Strings SystemCheck"
+SRCS="App Crypto DropZone GitHub HttpClient Jobs JsonValue MainWindow MakePackageWindow PackageTools Preflight Resume Safety Settings Strings SystemCheck"
 CXXFLAGS="-O2 -Wall -Wno-multichar -std=c++17"
 
 # Compile, link, then attach the resources with the build tree's host rc/xres.

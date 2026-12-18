@@ -16,6 +16,7 @@ SRCS = \
 	src/MainWindow.cpp \
 	src/MakePackageWindow.cpp \
 	src/PackageTools.cpp \
+	src/Resume.cpp \
 	src/Preflight.cpp \
 	src/Safety.cpp \
 	src/Settings.cpp \

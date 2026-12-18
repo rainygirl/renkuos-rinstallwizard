@@ -1,4 +1,5 @@
 #include "HttpClient.h"
+#include "Resume.h"
 #include "Strings.h"
 
 #include <NetworkAddress.h>
@@ -13,6 +14,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace Http {
 
@@ -204,8 +208,18 @@ public:
 	bool Fill()
 	{
 		char chunk[16384];
-		int n = fSSL != NULL ? SSL_read(fSSL, chunk, sizeof(chunk))
-			: (int)fSocket.Read(chunk, sizeof(chunk));
+		int n;
+		if (fSSL != NULL) {
+			n = SSL_read(fSSL, chunk, sizeof(chunk));
+			// Only a close_notify is a proper end; a read that timed out or
+			// a connection that vanished is not.
+			if (n <= 0 && SSL_get_error(fSSL, n) != SSL_ERROR_ZERO_RETURN)
+				fBroken = true;
+		} else {
+			n = (int)fSocket.Read(chunk, sizeof(chunk));
+			if (n < 0)
+				fBroken = true;
+		}
 		if (n <= 0)
 			return false;
 		fBuffer.append(chunk, n);
@@ -214,11 +228,15 @@ public:
 
 	std::string& Buffer() { return fBuffer; }
 
+	// The stream ended with an error (a timeout, a reset), not a close.
+	bool Broken() const { return fBroken; }
+
 private:
 	BSocket fSocket;
 	SSL_CTX* fContext = NULL;
 	SSL* fSSL = NULL;
 	std::string fBuffer;
+	bool fBroken = false;
 };
 
 
@@ -249,7 +267,7 @@ Pump(Connection& c, off_t count, const SinkFunc& sink,
 		if (count == 0)
 			return true;
 		if (!c.Fill())
-			return count < 0;
+			return count < 0 && !c.Broken();
 	}
 }
 
@@ -270,39 +288,58 @@ ReadLine(Connection& c, std::string& line)
 } // namespace
 
 
+namespace {
+
+// Called with the status line and headers of the final answer (after
+// redirects), before its body; false leaves the body unread.
+typedef std::function<bool(int status, const std::string& head)> ResponseFunc;
+
+// Get() with a look at the answer before its body, and why it failed.
 bool
-Get(const std::string& startUrl, const std::vector<std::string>& headers,
-	const SinkFunc& sink, const ProgressFunc& progress, int& status,
-	std::string& error)
+Exchange(const std::string& startUrl, const std::vector<std::string>& headers,
+	const ResponseFunc& onResponse, const SinkFunc& sink,
+	const ProgressFunc& progress, int& status, std::string& error,
+	Failure& failure)
 {
+	failure = kFailNone;
 	std::string current = startUrl;
 	for (int redirect = 0; redirect < 8; redirect++) {
 		Url url = ParseUrl(current);
 		if (!url.valid) {
 			error = "not an http(s) URL: " + current;
+			failure = kFailProtocol;
 			return false;
 		}
 		Connection c;
-		if (!c.Open(url, error))
+		if (!c.Open(url, error, kTimeout, &failure))
 			return false;
 
 		std::string request = "GET " + url.path + " HTTP/1.1\r\n"
 			"Host: " + url.host + "\r\n"
-			"User-Agent: RInstallWizard/1.2 (Haiku)\r\n"
+			"User-Agent: RInstallWizard/1.3 (Haiku)\r\n"
 			"Accept-Encoding: identity\r\n"
 			"Connection: close\r\n";
 		for (size_t i = 0; i < headers.size(); i++)
 			request += headers[i] + "\r\n";
 		request += "\r\n";
 		if (!c.Write(request)) {
-			error = TF("Cannot connect to %1.", url.host);
+			error = TF("The connection to %1 broke off.", url.host);
+			failure = kFailCutOff;
 			return false;
 		}
 
 		size_t headerEnd;
 		while ((headerEnd = c.Buffer().find("\r\n\r\n")) == std::string::npos) {
-			if (c.Buffer().size() > 65536 || !c.Fill()) {
+			if (c.Buffer().size() > 65536) {
 				error = TF("%1 did not answer properly.", url.host);
+				failure = kFailProtocol;
+				return false;
+			}
+			if (!c.Fill()) {
+				// Silence or a dropped connection, as when the network went
+				// away between the request and the answer.
+				error = TF("The connection to %1 broke off.", url.host);
+				failure = kFailCutOff;
 				return false;
 			}
 		}
@@ -315,6 +352,7 @@ Get(const std::string& startUrl, const std::vector<std::string>& headers,
 			std::string location = Header(head, "location");
 			if (location.empty()) {
 				error = TF("%1 did not answer properly.", url.host);
+				failure = kFailProtocol;
 				return false;
 			}
 			std::string next = Resolve(current, location);
@@ -323,11 +361,15 @@ Get(const std::string& startUrl, const std::vector<std::string>& headers,
 			if (url.tls && strncmp(next.c_str(), "https://", 8) != 0) {
 				error = TF("%1 sent the download to an unencrypted (http) "
 					"address, so it was not fetched.", url.host);
+				failure = kFailProtocol;
 				return false;
 			}
 			current = next;
 			continue;
 		}
+
+		if (onResponse && !onResponse(status, head))
+			return true;
 
 		// Error pages are not what the caller wants in its file.
 		SinkFunc target = sink;
@@ -372,6 +414,7 @@ Get(const std::string& startUrl, const std::vector<std::string>& headers,
 		}
 		if (!ok) {
 			error = TF("The connection to %1 broke off.", url.host);
+			failure = kFailCutOff;
 			return false;
 		}
 		if (status < 200 || status >= 300) {
@@ -381,7 +424,21 @@ Get(const std::string& startUrl, const std::vector<std::string>& headers,
 		return true;
 	}
 	error = T("Too many redirects.");
+	failure = kFailProtocol;
 	return false;
+}
+
+} // namespace
+
+
+bool
+Get(const std::string& url, const std::vector<std::string>& headers,
+	const SinkFunc& sink, const ProgressFunc& progress, int& status,
+	std::string& error)
+{
+	Failure failure;
+	return Exchange(url, headers, ResponseFunc(), sink, progress, status,
+		error, failure);
 }
 
 
@@ -405,7 +462,7 @@ Head(const std::string& startUrl, long long timeout, int& status,
 			return false;
 		std::string request = "HEAD " + url.path + " HTTP/1.1\r\n"
 			"Host: " + url.host + "\r\n"
-			"User-Agent: RInstallWizard/1.2 (Haiku)\r\n"
+			"User-Agent: RInstallWizard/1.3 (Haiku)\r\n"
 			"Accept-Encoding: identity\r\n"
 			"Connection: close\r\n\r\n";
 		if (!c.Write(request)) {
@@ -471,40 +528,183 @@ GetString(const std::string& url, const std::vector<std::string>& headers,
 
 
 bool
-GetFile(const std::string& url, const std::string& path,
-	const ProgressFunc& progress, std::string& error)
+IsNetworkFailure(Failure failure)
 {
-	FILE* file = fopen(path.c_str(), "wb");
-	if (file == NULL) {
-		error = TF("Cannot write %1. Is the disk full?", path);
-		return false;
+	switch (failure) {
+		case kFailName:
+		case kFailUnreachable:
+		case kFailRefused:
+		case kFailTimeout:
+		case kFailSecure:
+		case kFailCutOff:
+			return true;
+		default:
+			return false;
 	}
-	bool writeFailed = false;
-	int status = 0;
-	bool ok = Get(url, std::vector<std::string>(),
-		[file, &writeFailed](const char* data, size_t size) {
+}
+
+
+FetchResult
+Fetch(Download& d, const ProgressFunc& progress, std::string& error)
+{
+	error.clear();
+	// What is in the file is what counts; a file left from before the first
+	// try (another download of the same name) is not ours.
+	FILE* file = NULL;
+	if (d.started)
+		file = fopen(d.path.c_str(), "r+b");
+	if (file == NULL) {
+		file = fopen(d.path.c_str(), "wb");
+		d.have = 0;
+		d.validator.clear();
+	}
+	if (file == NULL) {
+		error = TF("Cannot write %1. Is the disk full?", d.path);
+		return kFetchFailed;
+	}
+	d.started = true;
+	struct stat st;
+	if (fstat(fileno(file), &st) == 0 && (long long)st.st_size < d.have)
+		d.have = st.st_size;
+	if (ftruncate(fileno(file), (off_t)d.have) != 0) {
+		fclose(file);
+		error = TF("Cannot write %1. Is the disk full?", d.path);
+		return kFetchFailed;
+	}
+
+	// Without an ETag or a date there is no telling whether the server
+	// still has the same file, so the rest is only asked for with one.
+	if (d.have > 0 && d.validator.empty()) {
+		if (ftruncate(fileno(file), 0) != 0) {
+			fclose(file);
+			error = TF("Cannot write %1. Is the disk full?", d.path);
+			return kFetchFailed;
+		}
+		d.have = 0;
+		d.startedOver = true;
+	}
+
+	FetchResult result = kFetchFailed;
+	for (int round = 0; round < 2; round++) {
+		std::vector<std::string> headers;
+		bool askedRange = d.have > 0;
+		if (askedRange) {
+			char range[64];
+			snprintf(range, sizeof(range), "Range: bytes=%lld-", d.have);
+			headers.push_back(range);
+			if (!d.validator.empty())
+				headers.push_back("If-Range: " + d.validator);
+		}
+		resume::Action action = resume::kHttpError;
+		bool writeFailed = false;
+		ResponseFunc onResponse = [&](int status, const std::string& head) {
+			action = resume::Decide(status, Header(head, "content-range"),
+				Header(head, "content-length"), d.have, d.total);
+			int support = resume::RangeSupport(Header(head, "accept-ranges"));
+			if (support != 0)
+				d.ranges = support;
+			if (action == resume::kAppend) {
+				d.ranges = 1;
+				if (d.validator.empty()) {
+					d.validator = resume::Validator(Header(head, "etag"),
+						Header(head, "last-modified"));
+				}
+				if (fseeko(file, (off_t)d.have, SEEK_SET) != 0) {
+					writeFailed = true;
+					return false;
+				}
+			} else if (action == resume::kFromStart) {
+				if (askedRange && d.validator.empty())
+					d.ranges = -1;
+				d.validator = resume::Validator(Header(head, "etag"),
+					Header(head, "last-modified"));
+				if (d.validator.empty())
+					d.ranges = -1;
+				d.have = 0;
+				if (ftruncate(fileno(file), 0) != 0
+					|| fseeko(file, 0, SEEK_SET) != 0) {
+					writeFailed = true;
+					return false;
+				}
+			} else
+				return false;
+			if (d.onStart)
+				d.onStart(d.have);
+			return true;
+		};
+		SinkFunc sink = [&](const char* data, size_t size) {
 			if (fwrite(data, 1, size, file) != size) {
 				writeFailed = true;
 				return false;
 			}
+			d.have += size;
 			return true;
-		},
-		progress, status, error);
-	if (fclose(file) != 0)
-		writeFailed = true;
-	if (ok && (status < 200 || status >= 300)) {
-		char s[16];
-		snprintf(s, sizeof(s), "%d", status);
-		error = TF("The server answered %1.", s);
-		ok = false;
+		};
+		ProgressFunc report;
+		if (progress) {
+			report = [&](off_t, off_t) { progress(d.have, d.total); };
+		}
+		int status = 0;
+		Failure failure = kFailNone;
+		bool ok = Exchange(d.url, headers, onResponse, sink, report, status,
+			error, failure);
+		if (fflush(file) != 0)
+			writeFailed = true;
+
+		if (writeFailed) {
+			error = TF("Cannot write %1. Is the disk full?", d.path);
+			result = kFetchFailed;
+			break;
+		}
+		if (!ok) {
+			d.failure = failure;
+			result = IsNetworkFailure(failure) ? kFetchInterrupted
+				: kFetchFailed;
+			break;
+		}
+		if (action == resume::kStartOver) {
+			// Not the piece that was asked for, or the file changed: the
+			// whole file again, once.
+			d.have = 0;
+			d.validator.clear();
+			if (round == 0 && ftruncate(fileno(file), 0) == 0) {
+				d.startedOver = true;
+				continue;
+			}
+			error = TF("%1 did not answer properly.", ParseUrl(d.url).host);
+			result = kFetchFailed;
+			break;
+		}
+		if (action == resume::kHttpError) {
+			char s[16];
+			snprintf(s, sizeof(s), "%d", status);
+			error = TF("The server answered %1.", s);
+			result = kFetchFailed;
+			break;
+		}
+		if (action == resume::kFromStart && askedRange)
+			d.startedOver = true;
+		if (d.total >= 0 && d.have != d.total) {
+			// The answer ended early without saying so (no length given).
+			error = TF("The connection to %1 broke off.", ParseUrl(d.url).host);
+			d.failure = kFailCutOff;
+			result = kFetchInterrupted;
+			break;
+		}
+		d.total = d.have;
+		result = kFetchDone;
+		break;
 	}
-	if (writeFailed) {
-		error = TF("Cannot write %1. Is the disk full?", path);
-		ok = false;
+	if (fclose(file) != 0 && result == kFetchDone) {
+		error = TF("Cannot write %1. Is the disk full?", d.path);
+		result = kFetchFailed;
 	}
-	if (!ok)
-		unlink(path.c_str());
-	return ok;
+	if (result == kFetchFailed) {
+		unlink(d.path.c_str());
+		d.have = 0;
+		d.started = false;
+	}
+	return result;
 }
 
 } // namespace Http
